@@ -13,7 +13,6 @@ permissions:
 
 env:
   JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-  ANDROID_HOME: "${HOME}/android-sdk"
   PATH: "/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/bin:/usr/bin:/bin"
 
 jobs:
@@ -46,6 +45,7 @@ jobs:
 
       - name: Download and install command-line-tools
         run: |
+          export ANDROID_HOME="$HOME/android-sdk"
           mkdir -p $ANDROID_HOME
           # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
@@ -79,13 +79,19 @@ jobs:
           rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
           echo "=== Final structure ==="
           ls -la $ANDROID_HOME/cmdline-tools/latest/
-          # Verify sdkmanager exists after mv
-          echo "=== Verify sdkmanager after mv ==="
+          # Verify sdkmanager and lib/ exist after mv
+          echo "=== Verify sdkmanager and lib/ after mv ==="
           ls -la $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          ls -la $ANDROID_HOME/cmdline-tools/latest/lib/ || true
           if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             echo "ERROR: sdkmanager not executable after mv"
             exit 1
           fi
+          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest/lib" ]; then
+            echo "ERROR: lib directory missing from installed cmdline-tools"
+            exit 1
+          fi
+          echo "ANDROID_HOME resolved to: $ANDROID_HOME"
           # Test sdkmanager --version with --sdk_root (must succeed)
           echo "=== Test sdkmanager --version (with --sdk_root) ==="
           if ! "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --version 2>&1; then
@@ -95,6 +101,7 @@ jobs:
 
       - name: Pre-install stable build-tools and platform in p4a path
         run: |
+          export ANDROID_HOME="$HOME/android-sdk"
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           mkdir -p $PLATFORM_SDK
           if [ -x $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager ]; then
@@ -122,6 +129,7 @@ jobs:
 
       - name: Accept Android SDK licenses
         run: |
+          export ANDROID_HOME="$HOME/android-sdk"
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
