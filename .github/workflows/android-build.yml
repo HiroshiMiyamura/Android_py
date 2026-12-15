@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 env:
-  ANDROID_HOME: ~/android-sdk
-  ANDROID_SDK_ROOT: ~/android-sdk
+  ANDROID_HOME: $HOME/android-sdk
+  ANDROID_SDK_ROOT: $HOME/android-sdk
 
 jobs:
   build-android:
@@ -78,10 +78,13 @@ jobs:
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           mkdir -p $PLATFORM_SDK/tools/bin
+          CMDLINE_SDK=$ANDROID_HOME/cmdline-tools/latest
           cat > $PLATFORM_SDK/tools/bin/sdkmanager << 'WRAPPER'
           #!/bin/bash
-          exec /usr/local/lib/android-sdk/cmdline-tools/latest/bin/sdkmanager "$@"
+          CMDLINE_SDK="${CMDLINE_SDK:-$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest}"
+          exec "$CMDLINE_SDK/bin/sdkmanager" "$@"
           WRAPPER
+          sed -i "s|\$HOME/\.buildozer|$ANDROID_HOME|g" $PLATFORM_SDK/tools/bin/sdkmanager
           chmod +x $PLATFORM_SDK/tools/bin/sdkmanager
           echo "=== Created sdkmanager wrapper ==="
           ls -la $PLATFORM_SDK/tools/bin/sdkmanager
@@ -104,6 +107,8 @@ jobs:
           echo "=== sdkmanager exists? ==="
           test -x $PLATFORM_SDK/tools/bin/sdkmanager && echo "YES" || echo "NO"
           ls -la $PLATFORM_SDK/tools/bin/sdkmanager
+          echo "=== Wrapper contents ==="
+          cat $PLATFORM_SDK/tools/bin/sdkmanager
           echo "=== sh version ==="
           python -c "import sh; print(sh.__version__)"
 
