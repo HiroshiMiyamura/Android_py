@@ -27,7 +27,7 @@ jobs:
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install --upgrade cython==0.29.36
+          pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
 
       - name: Install system dependencies
         run: |
@@ -42,16 +42,22 @@ jobs:
             gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav gstreamer1.0-tools
 
-      - name: Install buildozer
+      - name: Pre-install compatible build-tools
         run: |
-          pip install buildozer
+          sudo apt-get install -y android-sdk-build-tools
+
+      - name: Clean old SDK cache
+        run: |
+          rm -rf ~/.buildozer/android/platform/android-sdk 2>/dev/null || true
+          rm -rf ~/.buildozer/android/platform/android-ndk* 2>/dev/null || true
 
       - name: Accept Android SDK licenses
         run: |
-          yes | sdkmanager --licenses 2>&1 || true
-        env:
-          ANDROIDSDK: ${{ github.workspace }}/android-sdk
-          ANDROID_HOME: /usr/lib/android-sdk
+          if which sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses 2>&1 || true
+          else
+            echo "sdkmanager not found, skipping"
+          fi
 
       - name: Build APK with buildozer
         run: |
