@@ -45,14 +45,24 @@ jobs:
       - name: Download and install command-line-tools
         run: |
           ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android-sdk}
+          mkdir -p $ANDROID_HOME
           mkdir -p $ANDROID_HOME/cmdline-tools
-          curl -fLs https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip -o $ANDROID_HOME/cmdline-tools/cmdline-tools.zip
-          echo "Downloaded file size: $(ls -lh $ANDROID_HOME/cmdline-tools/cmdline-tools.zip | awk '{print $5}')"
-          unzip -q $ANDROID_HOME/cmdline-tools/cmdline-tools.zip -d /tmp/cmdline-tools-extract
-          ls /tmp/cmdline-tools-extract/cmdline-tools/bin/sdkmanager
-          mv /tmp/cmdline-tools-extract/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
-          echo "sdkmanager at: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          rm -rf /tmp/cmdline-tools-extract
+          curl -fLs https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip -o $ANDROID_HOME/cmdline-tools/tmp.zip
+          mkdir -p /tmp/cmdline-tools-staging
+          unzip -q $ANDROID_HOME/cmdline-tools/tmp.zip -d /tmp/cmdline-tools-staging
+          echo "=== Extracted structure ==="
+          ls -R /tmp/cmdline-tools-staging
+          SDKMGR=$(find /tmp/cmdline-tools-staging -name 'sdkmanager' -type f 2>/dev/null | head -1)
+          if [ -z "$SDKMGR" ]; then
+            echo "ERROR: sdkmanager not found in extracted package"
+            exit 1
+          fi
+          SDKMGR_DIR=$(dirname $(dirname $SDKMGR))
+          echo "sdkmanager found at: $SDKMGR"
+          echo "Placing at: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          mv $ANDROID_HOME/cmdline-tools/tmp.zip /tmp/
+          mv $SDKMGR_DIR $ANDROID_HOME/cmdline-tools/latest
+          rm -rf /tmp/cmdline-tools-staging
 
       - name: Pre-install stable build-tools and platform
         run: |
@@ -64,11 +74,6 @@ jobs:
           ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android-sdk}
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME --licenses 2>&1 || true
 
-      - name: Clean only downloaded SDK/NDK (safe)
-        run: |
-          ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android-sdk}
-          rm -rf $ANDROID_HOME/build-tools 2>/dev/null || true
-
       - name: Build APK with buildozer
         run: |
           ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android-sdk}
@@ -77,6 +82,12 @@ jobs:
           ANDROID_HOME: $ANDROID_HOME
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
+
+      - name: Clean only SDK/NDK (after build to avoid deleting pre-installed)
+        run: |
+          ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android-sdk}
+          rm -rf $ANDROID_HOME/build-tools 2>/dev/null || true
+          rm -f ~/.buildozer 2>/dev/null || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
