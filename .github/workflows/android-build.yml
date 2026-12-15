@@ -42,27 +42,35 @@ jobs:
             gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav gstreamer1.0-tools
 
-      - name: Pre-install compatible build-tools
+      - name: Set up Android SDK path
         run: |
-          sudo apt-get install -y android-sdk-build-tools
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          mkdir -p $ANDROID_HOME
 
-      - name: Clean old SDK cache
+      - name: Install command-line-tools
         run: |
-          rm -rf ~/.buildozer/android/platform/android-sdk 2>/dev/null || true
-          rm -rf ~/.buildozer/android/platform/android-ndk* 2>/dev/null || true
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip -O /tmp/cmdline-tools.zip
+          mkdir -p $ANDROID_HOME/cmdline-tools
+          unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools
+          mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || true
+
+      - name: Pre-install stable build-tools and platform
+        run: |
+          sdkmanager --sdk_root=$ANDROID_HOME "build-tools;34.0.0" "platforms;android-34" "platform-tools"
 
       - name: Accept Android SDK licenses
         run: |
-          if which sdkmanager >/dev/null 2>&1; then
-            yes | sdkmanager --licenses 2>&1 || true
-          else
-            echo "sdkmanager not found, skipping"
-          fi
+          yes | sdkmanager --sdk_root=$ANDROID_HOME --licenses 2>&1 || true
+
+      - name: Clean old SDK cache
+        run: |
+          rm -rf ~/.buildozer 2>/dev/null || true
 
       - name: Build APK with buildozer
         run: |
           buildozer android debug
         env:
+          ANDROID_HOME: $ANDROID_HOME
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
 
