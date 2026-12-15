@@ -11,13 +11,12 @@ on:
 permissions:
   contents: read
 
-env:
-  ANDROID_HOME: $HOME/android-sdk
-  ANDROID_SDK_ROOT: $HOME/android-sdk
-
 jobs:
   build-android:
     runs-on: ubuntu-22.04
+    env:
+      ANDROID_HOME: $HOME/android-sdk
+      ANDROID_SDK_ROOT: $HOME/android-sdk
 
     steps:
       - name: Checkout code
@@ -48,6 +47,7 @@ jobs:
 
       - name: Download and install command-line-tools
         run: |
+          ANDROID_HOME="${HOME}/android-sdk"
           mkdir -p $ANDROID_HOME
           # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
@@ -81,7 +81,7 @@ jobs:
           ls -la $CMDLINE_DIR/lib/ | head -n 10 || true
           # Test sdkmanager --version (must succeed, not just warning)
           echo "=== Testing sdkmanager --version ==="
-          if ! $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --version 2>&1; then
+          if ! "$CMDLINE_DIR/bin/sdkmanager" --version 2>&1; then
             echo "ERROR: sdkmanager --version failed"
             exit 1
           fi
@@ -92,6 +92,19 @@ jobs:
           rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
           echo "=== Final structure ==="
           ls -la $ANDROID_HOME/cmdline-tools/latest/
+          # Verify sdkmanager exists after mv
+          echo "=== Verify sdkmanager after mv ==="
+          ls -la $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "ERROR: sdkmanager not executable after mv"
+            exit 1
+          fi
+          # Test sdkmanager --version after mv (must succeed)
+          echo "=== Test sdkmanager --version after mv ==="
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version || {
+            echo "ERROR: sdkmanager --version failed after mv"
+            exit 1
+          }
 
       - name: Pre-install stable build-tools and platform in p4a path
         run: |
@@ -108,13 +121,14 @@ jobs:
       - name: Create sdkmanager wrapper script for buildozer
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          ANDROID_HOME="${HOME}/android-sdk"
           mkdir -p $PLATFORM_SDK/tools/bin
           cat > $PLATFORM_SDK/tools/bin/sdkmanager << 'WRAPPER'
           #!/bin/bash
-          CMDLINE_SDK="${CMDLINE_SDK:-$ANDROID_HOME/cmdline-tools/latest}"
+          CMDLINE_SDK="${CMDLINE_SDK:-$HOME/android-sdk/cmdline-tools/latest}"
           exec "$CMDLINE_SDK/bin/sdkmanager" "$@"
           WRAPPER
-          sed -i "s|\$ANDROID_HOME|${ANDROID_HOME}|g" $PLATFORM_SDK/tools/bin/sdkmanager
+          sed -i "s|\$HOME|${HOME}|g" $PLATFORM_SDK/tools/bin/sdkmanager
           chmod +x $PLATFORM_SDK/tools/bin/sdkmanager
           echo "=== Created sdkmanager wrapper ==="
           ls -la $PLATFORM_SDK/tools/bin/sdkmanager
@@ -123,6 +137,7 @@ jobs:
       - name: Accept Android SDK licenses
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          ANDROID_HOME="${HOME}/android-sdk"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
       - name: Ensure sh<2.0 for p4a compatibility (post buildozer install)
