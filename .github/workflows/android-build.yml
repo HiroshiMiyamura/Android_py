@@ -29,18 +29,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
 
-      - name: Install system dependencies
+      - name: Install system dependencies (optimized)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
             git zip unzip openjdk-17-jdk python3-pip \
             autoconf automake libtool pkg-config cmake \
             libffi-dev libssl-dev \
             libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
-            libgl1-mesa-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
-            gstreamer1.0-libav gstreamer1.0-tools
+            libgl1-mesa-dev
 
       - name: Download and install command-line-tools
         run: |
@@ -48,7 +45,6 @@ jobs:
           # Java 17 is required for latest cmdline-tools
           export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
           export PATH="$JAVA_HOME/bin:$PATH"
-          java -version 2>&1 | head -3
           mkdir -p $ANDROID_HOME
           # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
@@ -56,8 +52,6 @@ jobs:
           echo "Downloaded: $(ls -lh $ANDROID_HOME/cmdline-tools.zip | awk '{print $5}')"
           mkdir -p /tmp/cmdline-tools-extract
           unzip -q $ANDROID_HOME/cmdline-tools.zip -d /tmp/cmdline-tools-extract
-          echo "=== Extracted structure ==="
-          ls -R /tmp/cmdline-tools-extract
           # Find the cmdline-tools directory (could be "cmdline-tools" or "tools")
           CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools' -o -name 'tools' | head -1)
           if [ -z "$CMDLINE_DIR" ]; then
@@ -77,15 +71,6 @@ jobs:
             echo "This means you downloaded an old/legacy tools package, not commandlinetools."
             exit 1
           fi
-          echo "=== sdkmanager verification ==="
-          ls -la $CMDLINE_DIR/bin/sdkmanager
-          ls -la $CMDLINE_DIR/lib/ | head -n 10 || true
-          # Test sdkmanager --version (must succeed, not just warning)
-          echo "=== Testing sdkmanager --version ==="
-          if ! "$CMDLINE_DIR/bin/sdkmanager" --version 2>&1; then
-            echo "ERROR: sdkmanager --version failed (check Java version)"
-            exit 1
-          fi
           # Ensure destination directory exists and is clean
           mkdir -p $ANDROID_HOME/cmdline-tools
           rm -rf $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || true
@@ -100,21 +85,18 @@ jobs:
             echo "ERROR: sdkmanager not executable after mv"
             exit 1
           fi
-          # Test sdkmanager --version after mv (must succeed)
-          echo "=== Test sdkmanager --version after mv ==="
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version || {
-            echo "ERROR: sdkmanager --version failed after mv (check Java version)"
+          # Test sdkmanager --version with --sdk_root (must succeed)
+          echo "=== Test sdkmanager --version (with --sdk_root) ==="
+          if ! "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --version 2>&1; then
+            echo "ERROR: sdkmanager --version failed"
             exit 1
-          }
+          fi
 
       - name: Pre-install stable build-tools and platform in p4a path
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
-          # Java 17 is required for sdkmanager
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          export PATH="$JAVA_HOME/bin:$PATH"
-          mkdir -p $PLATFORM_SDK
           ANDROID_HOME="${HOME}/android-sdk"
+          mkdir -p $PLATFORM_SDK
           if [ -x $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager ]; then
             $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK \
               "build-tools;34.0.0" "platforms;android-34" "platform-tools"
@@ -127,18 +109,11 @@ jobs:
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           ANDROID_HOME="${HOME}/android-sdk"
-          # Java 17 is required for sdkmanager
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          export PATH="$JAVA_HOME/bin:$PATH"
           mkdir -p $PLATFORM_SDK/tools/bin
           cat > $PLATFORM_SDK/tools/bin/sdkmanager << 'WRAPPER'
           #!/bin/bash
           CMDLINE_SDK="${CMDLINE_SDK:-$HOME/android-sdk/cmdline-tools/latest}"
-          JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
-          exec "$JAVA_HOME/bin/java" \
-            -Dcom.android.sdklib.toolsdir=$CMDLINE_SDK/bin \
-            -classpath "$CMDLINE_SDK/lib/sdklib.jar:$CMDLINE_SDK/lib/common.jar:$CMDLINE_SDK/lib/sdk-common.jar:$CMDLINE_SDK/lib/apkfilereader.jar" \
-            com.android.sdklib.tool.sdkmanager.SdkManagerCli "$@"
+          exec "$CMDLINE_SDK/bin/sdkmanager" --sdk_root="$CMDLINE_SDK/.." "$@"
           WRAPPER
           sed -i "s|\$HOME|${HOME}|g" $PLATFORM_SDK/tools/bin/sdkmanager
           chmod +x $PLATFORM_SDK/tools/bin/sdkmanager
@@ -150,9 +125,6 @@ jobs:
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           ANDROID_HOME="${HOME}/android-sdk"
-          # Java 17 is required for sdkmanager
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          export PATH="$JAVA_HOME/bin:$PATH"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
       - name: Ensure sh<2.0 for p4a compatibility (post buildozer install)
