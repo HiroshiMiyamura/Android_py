@@ -49,8 +49,9 @@ jobs:
       - name: Download and install command-line-tools
         run: |
           mkdir -p $ANDROID_HOME
+          # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
-            https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           echo "Downloaded: $(ls -lh $ANDROID_HOME/cmdline-tools.zip | awk '{print $5}')"
           mkdir -p /tmp/cmdline-tools-extract
           unzip -q $ANDROID_HOME/cmdline-tools.zip -d /tmp/cmdline-tools-extract
@@ -69,25 +70,28 @@ jobs:
             echo "ERROR: sdkmanager not found in $CMDLINE_DIR/bin"
             exit 1
           fi
-          # Handle missing lib directory: create it and copy necessary jars from lib/ or generate from classpath
+          # Verify lib directory exists (sdkmanager needs this for Java classes)
           if [ ! -d "$CMDLINE_DIR/lib" ]; then
-            echo "lib directory not found. Searching for jars in alternative locations..."
-            # Some versions put jars in the root or lib directory is empty
-            JAR_COUNT=$(find $CMDLINE_DIR -name '*.jar' 2>/dev/null | wc -l)
-            echo "Found $JAR_COUNT jar files"
-            ls -la $CMDLINE_DIR/
+            echo "ERROR: lib directory not found in $CMDLINE_DIR"
+            echo "This means you downloaded an old/legacy tools package, not commandlinetools."
+            exit 1
           fi
           echo "=== sdkmanager verification ==="
           ls -la $CMDLINE_DIR/bin/sdkmanager
-          echo "=== Final structure ==="
-          ls -la $CMDLINE_DIR/
+          ls -la $CMDLINE_DIR/lib/ | head -n 10 || true
+          # Test sdkmanager --version (must succeed, not just warning)
+          echo "=== Testing sdkmanager --version ==="
+          if ! $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --version 2>&1; then
+            echo "ERROR: sdkmanager --version failed"
+            exit 1
+          fi
           # Ensure destination directory exists and is clean
           mkdir -p $ANDROID_HOME/cmdline-tools
           rm -rf $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || true
           mv $CMDLINE_DIR $ANDROID_HOME/cmdline-tools/latest
           rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
-          echo "=== Test sdkmanager --version ==="
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --version || echo "WARNING: sdkmanager --version failed (this is OK if lib is missing, will use SDK manager directly)"
+          echo "=== Final structure ==="
+          ls -la $ANDROID_HOME/cmdline-tools/latest/
 
       - name: Pre-install stable build-tools and platform in p4a path
         run: |
