@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+env:
+  JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+  ANDROID_HOME: "${HOME}/android-sdk"
+  PATH: "/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/bin:/usr/bin:/bin"
+
 jobs:
   build-android:
     runs-on: ubuntu-22.04
@@ -41,10 +46,6 @@ jobs:
 
       - name: Download and install command-line-tools
         run: |
-          ANDROID_HOME="${HOME}/android-sdk"
-          # Java 17 is required for latest cmdline-tools
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          export PATH="$JAVA_HOME/bin:$PATH"
           mkdir -p $ANDROID_HOME
           # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
@@ -95,7 +96,6 @@ jobs:
       - name: Pre-install stable build-tools and platform in p4a path
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
-          ANDROID_HOME="${HOME}/android-sdk"
           mkdir -p $PLATFORM_SDK
           if [ -x $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager ]; then
             $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK \
@@ -108,7 +108,6 @@ jobs:
       - name: Create sdkmanager wrapper script for buildozer
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
-          ANDROID_HOME="${HOME}/android-sdk"
           mkdir -p $PLATFORM_SDK/tools/bin
           cat > $PLATFORM_SDK/tools/bin/sdkmanager << 'WRAPPER'
           #!/bin/bash
@@ -124,7 +123,6 @@ jobs:
       - name: Accept Android SDK licenses
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
-          ANDROID_HOME="${HOME}/android-sdk"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
       - name: Ensure sh<2.0 for p4a compatibility (post buildozer install)
@@ -147,8 +145,6 @@ jobs:
       - name: Build APK with buildozer
         run: |
           buildozer android debug
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
 
       - name: Clean only downloaded SDK (after build, keep ~/.buildozer)
