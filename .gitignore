@@ -3,3 +3,4 @@
 __pycache__/
 *.pyc
 p4a_hook.py
+.local/
