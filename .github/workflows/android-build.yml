@@ -67,13 +67,17 @@ jobs:
           mv $SDKMGR_DIR $ANDROID_HOME/cmdline-tools/latest
           rm -rf /tmp/cmdline-tools-staging
 
-      - name: Pre-install stable build-tools and platform
+      - name: Pre-install stable build-tools and platform in p4a path
         run: |
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME "build-tools;34.0.0" "platforms;android-34" "platform-tools"
+          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          mkdir -p $PLATFORM_SDK
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK \
+            "build-tools;34.0.0" "platforms;android-34" "platform-tools"
 
       - name: Accept Android SDK licenses
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME --licenses 2>&1 || true
+          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
       - name: Build APK with buildozer
         run: |
@@ -82,7 +86,7 @@ jobs:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
 
-      - name: Clean only SDK/NDK (after build to avoid deleting pre-installed)
+      - name: Clean only downloaded SDK/NDK (after build to avoid deleting pre-installed)
         run: |
           rm -rf $ANDROID_HOME/build-tools 2>/dev/null || true
           rm -f ~/.buildozer 2>/dev/null || true
