@@ -114,14 +114,17 @@ fullscreen = 0
 # (int) Minimum API your APK / AAB will support.
 #android.minapi = 24
 
-# (int) Android SDK version to use
-android.sdk = 33
+# (int) Android SDK version to use (target API level)
+android.api = 34
 
 # (str) Android NDK version to use
 android.ndk = 25b
 
 # (int) Android NDK API to use. This is the minimum API your app will support, it should usually match android.minapi.
 android.ndk_api = 33
+
+# (str) Build tools version to use (avoid unversioned rc/release-candidate builds)
+android.build_tools_version = 34.0.0
 
 # (str) Android NDK directory (if empty, it will be automatically downloaded.)
 #android.ndk_path =
@@ -141,7 +144,7 @@ android.ndk_api = 33
 # agreements. This is intended for automation only. If set to False,
 # the default, you will be shown the license when first running
 # buildozer.
-# android.accept_sdk_license = False
+android.accept_sdk_license = True
 
 # (str) Android entry point, default is ok for Kivy-based app
 #android.entrypoint = org.kivy.android.PythonActivity

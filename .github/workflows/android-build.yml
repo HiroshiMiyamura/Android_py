@@ -46,9 +46,18 @@ jobs:
         run: |
           pip install buildozer
 
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses 2>&1 || true
+        env:
+          ANDROIDSDK: ${{ github.workspace }}/android-sdk
+          ANDROID_HOME: /usr/lib/android-sdk
+
       - name: Build APK with buildozer
         run: |
           buildozer android debug
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
 
       - name: Upload APK artifact
