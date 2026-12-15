@@ -31,7 +31,7 @@ jobs:
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
+          pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1" "sh>=1.10,<2.0"
 
       - name: Install system dependencies
         run: |
@@ -85,9 +85,14 @@ jobs:
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
-      - name: Install sh<2.0 for p4a compatibility
+      - name: Verify sdkmanager and sh
         run: |
-          pip install --break-system-packages "sh>=1.10,<2.0"
+          echo "=== sdkmanager symlink ==="
+          ls -la $HOME/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager
+          echo "=== sdkmanager exists? ==="
+          test -x $HOME/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager && echo "YES" || echo "NO"
+          echo "=== sh version ==="
+          python -c "import sh; print(sh.__version__)"
 
       - name: Build APK with buildozer
         run: |
@@ -96,10 +101,9 @@ jobs:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
 
-      - name: Clean only downloaded SDK/NDK (after build to avoid deleting pre-installed)
+      - name: Clean only downloaded SDK (after build, keep ~/.buildozer)
         run: |
           rm -rf $ANDROID_HOME/build-tools 2>/dev/null || true
-          rm -f ~/.buildozer 2>/dev/null || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
