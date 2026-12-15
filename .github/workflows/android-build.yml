@@ -74,10 +74,20 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK \
             "build-tools;34.0.0" "platforms;android-34" "platform-tools"
 
+      - name: Create sdkmanager symlink for buildozer
+        run: |
+          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          mkdir -p $PLATFORM_SDK/tools/bin
+          ln -sf $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager $PLATFORM_SDK/tools/bin/sdkmanager
+
       - name: Accept Android SDK licenses
         run: |
           PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
+
+      - name: Install sh<2.0 for p4a compatibility
+        run: |
+          pip install --break-system-packages "sh>=1.10,<2.0"
 
       - name: Build APK with buildozer
         run: |
