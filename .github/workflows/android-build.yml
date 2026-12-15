@@ -42,36 +42,32 @@ jobs:
             gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav gstreamer1.0-tools
 
-      - name: Install command-line-tools for sdkmanager
+      - name: Download and install command-line-tools
         run: |
+          mkdir -p $ANDROID_HOME
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip -O /tmp/cmdline-tools.zip
-          mkdir -p /tmp/sdk
-          unzip -q /tmp/cmdline-tools.zip -d /tmp/sdk
-          mv /tmp/sdk/cmdline-tools /tmp/sdk/cmdline-tools-latest
-          # Place sdkmanager in a known location for subsequent steps
-          echo "/tmp/sdk/cmdline-tools-latest/bin" >> $GITHUB_PATH
+          unzip -q /tmp/cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools
+          mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || true
 
-      - name: Pre-install stable build-tools and platform into p4a path
+      - name: Pre-install stable build-tools and platform
         run: |
-          PLATFORM_DIR=$HOME/.buildozer/android/platform
-          mkdir -p $PLATFORM_DIR/android-sdk
-          sdkmanager --sdk_root=$PLATFORM_DIR/android-sdk \
-            "build-tools;34.0.0" "platforms;android-34" "platform-tools"
+          sdkmanager --sdk_root=$ANDROID_HOME "build-tools;34.0.0" "platforms;android-34" "platform-tools"
 
       - name: Accept Android SDK licenses
         run: |
-          PLATFORM_DIR=$HOME/.buildozer/android/platform
-          yes | sdkmanager --sdk_root=$PLATFORM_DIR/android-sdk --licenses 2>&1 || true
+          yes | sdkmanager --sdk_root=$ANDROID_HOME --licenses 2>&1 || true
 
-      - name: Clean only downloaded SDK/NDK (keep p4a pre-installed)
+      - name: Clean only downloaded SDK/NDK (safe)
         run: |
-          rm -rf ~/.buildozer/android/platform/android-sdk 2>/dev/null || true
-          rm -rf ~/.buildozer/android/platform/android-ndk* 2>/dev/null || true
+          rm -rf $ANDROID_HOME/build-tools 2>/dev/null || true
+          rm -f ~/.buildozer 2>/dev/null || true
 
       - name: Build APK with buildozer
         run: |
           buildozer android debug
         env:
+          ANDROID_HOME: $ANDROID_HOME
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         timeout-minutes: 120
 
