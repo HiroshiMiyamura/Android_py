@@ -63,6 +63,14 @@ jobs:
             exit 1
           fi
           echo "Found at: $CMDLINE_DIR"
+          if [ ! -d "$CMDLINE_DIR" ]; then
+            echo "ERROR: $CMDLINE_DIR does not exist as a directory"
+            echo "=== Extracted structure ==="
+            ls -la /tmp/cmdline-tools-extract/
+            find /tmp/cmdline-tools-extract -maxdepth 1 | head -20
+            exit 1
+          fi
+          echo "Found at: $CMDLINE_DIR"
           # Verify sdkmanager exists
           if [ ! -f "$CMDLINE_DIR/bin/sdkmanager" ]; then
             echo "ERROR: sdkmanager not found in $CMDLINE_DIR/bin"
