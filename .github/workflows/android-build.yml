@@ -152,6 +152,8 @@ jobs:
 
       - name: Build APK with buildozer
         run: |
+          export ANDROID_SDK_PATH="$HOME/.buildozer/android/platform/android-sdk"
+          export ANDROID_HOME="$HOME/android-sdk"
           buildozer android debug
         timeout-minutes: 120
 
