@@ -46,21 +46,22 @@ jobs:
       - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
           SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR/tools"
-          # Download cmdline-tools to legacy tools/ path (for buildozer compatibility)
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          # Download cmdline-tools and extract to modern cmdline-tools/latest path
           curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
           # Verify the downloaded file is actually a valid zip
           if [ ! -s /tmp/cmdline-tools.zip ] || ! file /tmp/cmdline-tools.zip | grep -q "Zip archive"; then
             echo "ERROR: Failed to download valid cmdline-tools zip"
+            rm -f /tmp/cmdline-tools.zip
             exit 1
           fi
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
-          CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools')
-          mv "$CMDLINE_DIR" "$SDK_DIR/tools"
+          mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
           rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
-          # Accept licenses and install build-tools 34.0.0 / platform 34
-          yes | "$SDK_DIR/tools/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses
-          "$SDK_DIR/tools/bin/sdkmanager" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
+          # Accept licenses (use || true to avoid Broken pipe on yes) and install build-tools 34.0.0 / platform 34
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
 
       - name: Build APK with buildozer
         run: |
@@ -71,6 +72,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: |
-            .buildozer/android/platform/build-*/dists/*.apk
+          path: bin/*.apk
           if-no-files-found: warn

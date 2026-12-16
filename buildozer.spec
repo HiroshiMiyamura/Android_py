@@ -121,10 +121,10 @@ android.api = 34
 android.ndk = 25b
 
 # (int) Android NDK API to use. This is the minimum API your app will support, it should usually match android.minapi.
-android.ndk_api = 33
+android.ndk_api = 24
 
 # (str) Build tools version to use (avoid unversioned rc/release-candidate builds)
-android.build_tools_version = 34.0.0
+# android.build_tools_version = 34.0.0
 
 # (str) Android NDK directory (if empty, it will be automatically downloaded.)
 #android.ndk_path =
@@ -138,7 +138,7 @@ android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
 # (bool) If True, then skip trying to update the Android SDK
 # This can be useful to avoid excess Internet downloads or save time
 # when an update is due and you just want to test/build your package
-# android.skip_update = False
+android.skip_update = True
 
 # (bool) If True, then automatically accept SDK license
 # agreements. This is intended for automation only. If set to False,
