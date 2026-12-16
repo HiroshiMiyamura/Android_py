@@ -47,7 +47,7 @@ jobs:
         run: |
           export ANDROID_HOME="/home/runner/android-sdk"
           PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
-          mkdir -p $ANDROID_HOME
+          mkdir -p $ANDROID_HOME/cmdline-tools
           mkdir -p $PLATFORM_SDK/cmdline-tools
           # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
