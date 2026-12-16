@@ -38,15 +38,10 @@ jobs:
         run: |
           P4A_DIR=$(python3 -c "import pythonforandroid; print(pythonforandroid.__path__[0])")
           echo "p4a directory: $P4A_DIR"
-          # Patch 1: toolchain.py
-          sed -i 's|build_tools_versions = os.listdir(join(ctx.sdk_dir,|# spec_bt = getattr(ctx, '"'"'android_build_tools_version'"'"', None)\n            if spec_bt:\n                build_tools_version = spec_bt\n            else:\n                build_tools_versions = os.listdir(join(ctx.sdk_dir,|' "${P4A_DIR}/pythonforandroid/toolchain.py" 2>/dev/null || true
-          # Patch 2: build.py
-          sed -i "s|build_tools_versions = \[x for x in listdir|spec_bt = os.environ.get('P4A_BUILD_TOOLS_VERSION', None)\n    if spec_bt:\n        build_tools_version = spec_bt\n    else:\n        build_tools_versions = [x for x in listdir|" "${P4A_DIR}/pythonforandroid/bootstraps/common/build/build.py" 2>/dev/null || true
-          echo "Patched p4a source files"
-
-          # Set the env var so p4a uses 34.0.0 from buildozer.spec
-          export P4A_BUILD_TOOLS_VERSION="build-tools;34.0.0"
-          echo "P4A_BUILD_TOOLS_VERSION=$P4A_BUILD_TOOLS_VERSION"
+          # p4a's toolchain.py and build.py have hardcoded max_build_tool_version() logic
+          # that picks the max version from SDK repository, ignoring buildozer.spec.
+          # We patch them to respect android.build_tools_version = 34.0.0.
+          python3 scripts/patch_p4a.py "$P4A_DIR"
 
       - name: Install system dependencies (optimized)
         run: |
