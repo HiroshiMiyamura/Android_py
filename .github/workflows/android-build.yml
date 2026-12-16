@@ -45,10 +45,10 @@ jobs:
 
       - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
-          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
           mkdir -p "$SDK_DIR/tools"
           # Download cmdline-tools to legacy tools/ path (for buildozer compatibility)
-          wget -q "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -O /tmp/cmdline-tools.zip
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
           mkdir -p /tmp/cmdline-tools-extract
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
           CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools')
