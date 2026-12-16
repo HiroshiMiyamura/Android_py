@@ -49,7 +49,11 @@ jobs:
           mkdir -p "$SDK_DIR/tools"
           # Download cmdline-tools to legacy tools/ path (for buildozer compatibility)
           curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
-          mkdir -p /tmp/cmdline-tools-extract
+          # Verify the downloaded file is actually a valid zip
+          if [ ! -s /tmp/cmdline-tools.zip ] || ! file /tmp/cmdline-tools.zip | grep -q "Zip archive"; then
+            echo "ERROR: Failed to download valid cmdline-tools zip"
+            exit 1
+          fi
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
           CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools')
           mv "$CMDLINE_DIR" "$SDK_DIR/tools"
