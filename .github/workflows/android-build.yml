@@ -45,7 +45,7 @@ jobs:
 
       - name: Download and install command-line-tools
         run: |
-          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_HOME="/home/runner/android-sdk"
           mkdir -p $ANDROID_HOME
           # Use the latest commandlinetools (not legacy tools)
           curl -fLo $ANDROID_HOME/cmdline-tools.zip \
@@ -101,8 +101,8 @@ jobs:
 
       - name: Pre-install stable build-tools and platform in p4a path
         run: |
-          export ANDROID_HOME="$HOME/android-sdk"
-          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          export ANDROID_HOME="/home/runner/android-sdk"
+          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
           mkdir -p $PLATFORM_SDK
           if [ -x $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager ]; then
             $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK \
@@ -114,14 +114,13 @@ jobs:
 
       - name: Create sdkmanager wrapper script for buildozer
         run: |
-          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
           mkdir -p $PLATFORM_SDK/tools/bin
           cat > $PLATFORM_SDK/tools/bin/sdkmanager << 'WRAPPER'
           #!/bin/bash
-          CMDLINE_SDK="${CMDLINE_SDK:-$HOME/android-sdk/cmdline-tools/latest}"
+          CMDLINE_SDK="/home/runner/android-sdk/cmdline-tools/latest"
           exec "$CMDLINE_SDK/bin/sdkmanager" --sdk_root="$CMDLINE_SDK/.." "$@"
           WRAPPER
-          sed -i "s|\$HOME|${HOME}|g" $PLATFORM_SDK/tools/bin/sdkmanager
           chmod +x $PLATFORM_SDK/tools/bin/sdkmanager
           echo "=== Created sdkmanager wrapper ==="
           ls -la $PLATFORM_SDK/tools/bin/sdkmanager
@@ -129,8 +128,8 @@ jobs:
 
       - name: Accept Android SDK licenses
         run: |
-          export ANDROID_HOME="$HOME/android-sdk"
-          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          export ANDROID_HOME="/home/runner/android-sdk"
+          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
 
       - name: Ensure sh<2.0 for p4a compatibility (post buildozer install)
@@ -141,7 +140,7 @@ jobs:
 
       - name: Verify sdkmanager and sh before build
         run: |
-          PLATFORM_SDK=$HOME/.buildozer/android/platform/android-sdk
+          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
           echo "=== sdkmanager exists? ==="
           test -x $PLATFORM_SDK/tools/bin/sdkmanager && echo "YES" || echo "NO"
           ls -la $PLATFORM_SDK/tools/bin/sdkmanager
@@ -152,8 +151,8 @@ jobs:
 
       - name: Build APK with buildozer
         run: |
-          export ANDROID_SDK_PATH="$HOME/.buildozer/android/platform/android-sdk"
-          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_PATH="/home/runner/.buildozer/android/platform/android-sdk"
+          export ANDROID_HOME="/home/runner/android-sdk"
           buildozer android debug
         timeout-minutes: 120
 
