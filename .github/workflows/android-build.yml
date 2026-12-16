@@ -43,7 +43,7 @@ jobs:
             libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
             libgl1-mesa-dev
 
-      - name: Download and install command-line-tools
+      - name: Download and install command-line-tools (legacy tools/ path)
         run: |
           ANDROID_SDK="/home/runner/.buildozer/android/platform/android-sdk"
           mkdir -p $ANDROID_SDK
