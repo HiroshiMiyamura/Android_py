@@ -55,6 +55,8 @@ jobs:
           echo "Downloaded: $(ls -lh $ANDROID_HOME/cmdline-tools.zip | awk '{print $5}')"
           mkdir -p /tmp/cmdline-tools-extract
           unzip -q $ANDROID_HOME/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+          echo "=== Extracted structure (must have cmdline-tools or tools) ==="
+          ls -la /tmp/cmdline-tools-extract/
           # Find the cmdline-tools directory (could be "cmdline-tools" or "tools")
           CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 \( -name 'cmdline-tools' -o -name 'tools' \) | head -1)
           if [ -z "$CMDLINE_DIR" ]; then
@@ -88,10 +90,9 @@ jobs:
           mv $CMDLINE_DIR $ANDROID_HOME/cmdline-tools/latest
           mv $CMDLINE_DIR $PLATFORM_SDK/cmdline-tools/latest
           rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
-          echo "=== Final structure ==="
-          ls -la $ANDROID_HOME/cmdline-tools/latest/
-          echo "=== Symlink cmdline-tools to PLATFORM_SDK ==="
-          ls -la $PLATFORM_SDK/cmdline-tools/latest/
+          # Copy to both destinations (mv can fail if find returned stale path)
+          cp -r "$CMDLINE_DIR" "$ANDROID_HOME/cmdline-tools/latest"
+          cp -r "$CMDLINE_DIR" "$PLATFORM_SDK/cmdline-tools/latest"
           # Verify sdkmanager and lib/ exist after mv
           echo "=== Verify sdkmanager and lib/ ==="
           ls -la $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
