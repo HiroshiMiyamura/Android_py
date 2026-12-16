@@ -68,6 +68,21 @@ jobs:
           yes | $ANDROID_SDK/tools/bin/sdkmanager \
             --sdk_root=$ANDROID_SDK --licenses 2>&1 || true
 
+      - name: Setup Android SDK Build-Tools (34.0.0)
+        run: |
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          # cmdline-tools がまだ無ければダウンロードして配置
+          if [ ! -f "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            wget -q "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -O cmdline-tools.zip
+            unzip -q cmdline-tools.zip -d "$SDK_DIR/cmdline-tools"
+            mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+            rm cmdline-tools.zip
+          fi
+          # ライセンス同意と build-tools 34.0.0 / platform 34 のインストール
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
+
       - name: Build APK with buildozer
         run: |
           buildozer android debug
