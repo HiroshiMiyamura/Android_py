@@ -130,8 +130,7 @@ android.build_tools_version = 34.0.0
 #android.ndk_path =
 
 # (str) Android SDK directory (if empty, it will be automatically downloaded.)
-## On GitHub Actions, HOME=/home/runner so we use the absolute path.
-#android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
+android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
 
 # (str) ANT directory (if empty, it will be automatically downloaded.)
 #android.ant_path =

@@ -45,28 +45,32 @@ jobs:
 
       - name: Download and install command-line-tools
         run: |
-          mkdir -p $HOME/android-sdk/cmdline-tools
-          curl -fLo $HOME/android-sdk/cmdline-tools.zip \
+          ANDROID_PLATFORM_SDK="/home/runner/.buildozer/android/platform"
+          mkdir -p $ANDROID_PLATFORM_SDK
+          ANDROID_SDK_TOOLS="$ANDROID_PLATFORM_SDK/cmdline-tools"
+          curl -fLo /tmp/cmdline-tools.zip \
             https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          unzip -q $HOME/android-sdk/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+          mkdir -p /tmp/cmdline-tools-extract
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
           CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools')
-          mv "$CMDLINE_DIR" "$HOME/android-sdk/cmdline-tools/latest"
-          rm -rf /tmp/cmdline-tools-extract $HOME/android-sdk/cmdline-tools.zip
+          mv "$CMDLINE_DIR" "$ANDROID_SDK_TOOLS/latest"
+          rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
 
       - name: Pre-install stable build-tools and platform
         run: |
-          $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk \
+          ANDROID_PLATFORM_SDK="/home/runner/.buildozer/android/platform"
+          $ANDROID_PLATFORM_SDK/cmdline-tools/latest/bin/sdkmanager \
+            --sdk_root=$ANDROID_PLATFORM_SDK \
             "build-tools;34.0.0" "platforms;android-34" "platform-tools"
 
       - name: Accept Android SDK licenses
         run: |
-          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager \
-            --sdk_root=$HOME/android-sdk --licenses 2>&1 || true
+          ANDROID_PLATFORM_SDK="/home/runner/.buildozer/android/platform"
+          yes | $ANDROID_PLATFORM_SDK/cmdline-tools/latest/bin/sdkmanager \
+            --sdk_root=$ANDROID_PLATFORM_SDK --licenses 2>&1 || true
 
       - name: Build APK with buildozer
         run: |
-          export ANDROID_HOME="$HOME/android-sdk"
-          export ANDROID_SDK_ROOT="$HOME/android-sdk"
           buildozer android debug
         timeout-minutes: 120
 
