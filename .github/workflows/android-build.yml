@@ -33,6 +33,39 @@ jobs:
           python -m pip install --upgrade pip
           pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
 
+      - name: Patch p4a to respect android.build_tools_version
+        run: |
+          P4A_DIR=$(python3 -c "import pythonforandroid; print(pythonforandroid.__path__[0])")
+          echo "p4a directory: $P4A_DIR"
+          cat > /tmp/patch_p4a.py << 'PATCH'
+import sys
+P4A_DIR = sys.argv[1]
+TOOLCHAIN = f"{P4A_DIR}/pythonforandroid/toolchain.py"
+
+with open(TOOLCHAIN, 'r') as f:
+    content = f.read()
+
+old = """            build_tools_versions = os.listdir(join(ctx.sdk_dir,
+                                                   'build-tools'))
+            build_tools_version = max_build_tool_version(build_tools_versions)"""
+new = """            # Use spec's build_tools_version if specified, otherwise pick max
+            spec_bt = getattr(ctx, 'android_build_tools_version', None)
+            if spec_bt:
+                build_tools_version = spec_bt
+            else:
+                build_tools_versions = os.listdir(join(ctx.sdk_dir,
+                                                       'build-tools'))
+                build_tools_version = max_build_tool_version(build_tools_versions)"""
+
+content = content.replace(old, new)
+
+with open(TOOLCHAIN, 'w') as f:
+    f.write(content)
+
+print(f"Patched {TOOLCHAIN}")
+PATCH
+python3 /tmp/patch_p4a.py $(python3 -c "import pythonforandroid; print(pythonforandroid.__path__[0])")
+
       - name: Install system dependencies (optimized)
         run: |
           sudo apt-get update -qq
