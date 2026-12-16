@@ -13,7 +13,6 @@ permissions:
 
 env:
   JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-  P4A_BUILD_TOOLS_VERSION: build-tools;34.0.0
   PATH: "/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/bin:/usr/bin:/bin"
 
 jobs:
@@ -34,15 +33,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
 
-      - name: Patch local p4a (used via p4a.source_dir in buildozer.spec)
-        run: |
-          P4A_DIR="/root/android_py_test/.local/src/python-for-android/pythonforandroid"
-          echo "p4a directory: $P4A_DIR"
-          # Use Python script (not sed) to avoid regex escaping issues
-          python3 scripts/patch_p4a.py "$P4A_DIR"
-          echo "Patched p4a source files"
-
-      - name: Install system dependencies (optimized)
+      - name: Install system dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
@@ -54,133 +45,30 @@ jobs:
 
       - name: Download and install command-line-tools
         run: |
-          export ANDROID_HOME="/home/runner/android-sdk"
-          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
-          mkdir -p $ANDROID_HOME/cmdline-tools
-          mkdir -p $PLATFORM_SDK/cmdline-tools
-          # Use the latest commandlinetools (not legacy tools)
-          curl -fLo $ANDROID_HOME/cmdline-tools.zip \
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          curl -fLo $HOME/android-sdk/cmdline-tools.zip \
             https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          echo "Downloaded: $(ls -lh $ANDROID_HOME/cmdline-tools.zip | awk '{print $5}')"
-          mkdir -p /tmp/cmdline-tools-extract
-          unzip -q $ANDROID_HOME/cmdline-tools.zip -d /tmp/cmdline-tools-extract
-          echo "=== Extracted structure (must have cmdline-tools or tools) ==="
-          ls -la /tmp/cmdline-tools-extract/
-          # Find the cmdline-tools directory (could be "cmdline-tools" or "tools")
-          CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 \( -name 'cmdline-tools' -o -name 'tools' \) | head -1)
-          if [ -z "$CMDLINE_DIR" ]; then
-            echo "ERROR: No cmdline-tools or tools directory found"
-            ls -la /tmp/cmdline-tools-extract/
-            exit 1
-          fi
-          echo "Found at: $CMDLINE_DIR"
-          if [ ! -d "$CMDLINE_DIR" ]; then
-            echo "ERROR: $CMDLINE_DIR does not exist as a directory"
-            echo "=== Extracted structure ==="
-            ls -la /tmp/cmdline-tools-extract/
-            find /tmp/cmdline-tools-extract -maxdepth 1 | head -20
-            exit 1
-          fi
-          echo "Found at: $CMDLINE_DIR"
-          # Verify sdkmanager exists
-          if [ ! -f "$CMDLINE_DIR/bin/sdkmanager" ]; then
-            echo "ERROR: sdkmanager not found in $CMDLINE_DIR/bin"
-            exit 1
-          fi
-          # Verify lib directory exists (sdkmanager needs this for Java classes)
-          if [ ! -d "$CMDLINE_DIR/lib" ]; then
-            echo "ERROR: lib directory not found in $CMDLINE_DIR"
-            echo "This means you downloaded an old/legacy tools package, not commandlinetools."
-            exit 1
-          fi
-          # Ensure destination directory exists and is clean
-          rm -rf $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || true
-          rm -rf $PLATFORM_SDK/cmdline-tools/latest 2>/dev/null || true
-          # Use cp -r instead of mv to avoid stale path issues
-          cp -r "$CMDLINE_DIR" "$ANDROID_HOME/cmdline-tools/latest"
-          cp -r "$CMDLINE_DIR" "$PLATFORM_SDK/cmdline-tools/latest"
-          rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
-          # Verify sdkmanager and lib/ exist after mv
-          echo "=== Verify sdkmanager and lib/ ==="
-          ls -la $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
-          ls -la $ANDROID_HOME/cmdline-tools/latest/lib/ || true
-          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            echo "ERROR: sdkmanager not executable"
-            exit 1
-          fi
-          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest/lib" ]; then
-            echo "ERROR: lib directory missing from installed cmdline-tools"
-            exit 1
-          fi
-          # Test sdkmanager --version with --sdk_root (must succeed)
-          echo "=== Test sdkmanager --version (with --sdk_root) ==="
-          if ! "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --version 2>&1; then
-            echo "ERROR: sdkmanager --version failed"
-            exit 1
-          fi
+          unzip -q $HOME/android-sdk/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+          CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools')
+          mv "$CMDLINE_DIR" "$HOME/android-sdk/cmdline-tools/latest"
+          rm -rf /tmp/cmdline-tools-extract $HOME/android-sdk/cmdline-tools.zip
 
-      - name: Pre-install stable build-tools and platform in p4a path
+      - name: Pre-install stable build-tools and platform
         run: |
-          export ANDROID_HOME="/home/runner/android-sdk"
-          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
-          mkdir -p $PLATFORM_SDK
-          if [ -x $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager ]; then
-            $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK \
-              "build-tools;34.0.0" "platforms;android-34" "platform-tools"
-            echo "=== Installed build-tools ==="
-            ls -la $PLATFORM_SDK/build-tools/ 2>/dev/null || echo "No build-tools found"
-          else
-            echo "ERROR: sdkmanager not executable, cannot proceed"
-            exit 1
-          fi
-
-      - name: Create sdkmanager wrapper script for buildozer
-        run: |
-          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
-          mkdir -p $PLATFORM_SDK/tools/bin
-          cat > $PLATFORM_SDK/tools/bin/sdkmanager << 'WRAPPER'
-          #!/bin/bash
-          CMDLINE_SDK="/home/runner/android-sdk/cmdline-tools/latest"
-          exec "$CMDLINE_SDK/bin/sdkmanager" --sdk_root="$CMDLINE_SDK/.." "$@"
-          WRAPPER
-          chmod +x $PLATFORM_SDK/tools/bin/sdkmanager
-          echo "=== Created sdkmanager wrapper ==="
-          ls -la $PLATFORM_SDK/tools/bin/sdkmanager
-          cat $PLATFORM_SDK/tools/bin/sdkmanager
+          $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk \
+            "build-tools;34.0.0" "platforms;android-34" "platform-tools"
 
       - name: Accept Android SDK licenses
         run: |
-          export ANDROID_HOME="/home/runner/android-sdk"
-          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$PLATFORM_SDK --licenses 2>&1 || true
-
-      - name: Ensure sh<2.0 for p4a compatibility (post buildozer install)
-        run: |
-          python -m pip install --upgrade "sh>=1.10,<2.0"
-          echo "=== sh version ==="
-          python -c "import sh; print(sh.__version__)"
-
-      - name: Verify sdkmanager and sh before build
-        run: |
-          PLATFORM_SDK="/home/runner/.buildozer/android/platform/android-sdk"
-          echo "=== sdkmanager exists? ==="
-          test -x $PLATFORM_SDK/tools/bin/sdkmanager && echo "YES" || echo "NO"
-          ls -la $PLATFORM_SDK/tools/bin/sdkmanager
-          echo "=== Wrapper contents ==="
-          cat $PLATFORM_SDK/tools/bin/sdkmanager
-          echo "=== sh version ==="
-          python -c "import sh; print(sh.__version__)"
+          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager \
+            --sdk_root=$HOME/android-sdk --licenses 2>&1 || true
 
       - name: Build APK with buildozer
         run: |
-          export ANDROID_SDK_PATH="/home/runner/.buildozer/android/platform/android-sdk"
-          export ANDROID_HOME="/home/runner/android-sdk"
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
           buildozer android debug
         timeout-minutes: 120
-
-      - name: Clean only downloaded SDK (after build, keep ~/.buildozer)
-        run: |
-          rm -rf $ANDROID_HOME/build-tools 2>/dev/null || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

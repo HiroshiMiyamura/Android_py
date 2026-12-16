@@ -130,8 +130,8 @@ android.build_tools_version = 34.0.0
 #android.ndk_path =
 
 # (str) Android SDK directory (if empty, it will be automatically downloaded.)
-# On GitHub Actions, HOME=/home/runner so we use the absolute path.
-android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
+## On GitHub Actions, HOME=/home/runner so we use the absolute path.
+#android.sdk_path = /home/runner/.buildozer/android/platform/android-sdk
 
 # (str) ANT directory (if empty, it will be automatically downloaded.)
 #android.ant_path =
@@ -345,7 +345,7 @@ android.allow_backup = True
 #p4a.commit = HEAD
 
 # (str) python-for-android git clone directory
-p4a.source_dir = /root/android_py_test/.local/src/python-for-android
+#p4a.source_dir =
 
 # (str) The directory in which python-for-android should look for your own build recipes (if any)
 #p4a.local_recipes =
