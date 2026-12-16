@@ -13,6 +13,7 @@ permissions:
 
 env:
   JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+  P4A_BUILD_TOOLS_VERSION: build-tools;34.0.0
   PATH: "/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/bin:/usr/bin:/bin"
 
 jobs:
@@ -50,7 +51,8 @@ with open(TOOLCHAIN, 'r') as f:
 old = """            build_tools_versions = os.listdir(join(ctx.sdk_dir,
                                                    'build-tools'))
             build_tools_version = max_build_tool_version(build_tools_versions)"""
-new = """            spec_bt = getattr(ctx, 'android_build_tools_version', None)
+new = """            # Use spec's build_tools_version if specified, otherwise pick max
+            spec_bt = getattr(ctx, 'android_build_tools_version', None)
             if spec_bt:
                 build_tools_version = spec_bt
             else:
