@@ -31,7 +31,8 @@ jobs:
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
+          pip install --upgrade cython==0.29.36 "python-for-android>=2023.7.16,<2024.1.1"
+          pip install --upgrade git+https://github.com/kivy/buildozer.git
 
       - name: Install system dependencies
         run: |
@@ -62,6 +63,8 @@ jobs:
           SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
+          # Create legacy symlink so old buildozer paths (tools/bin/sdkmanager) still resolve
+          ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
 
       - name: Build APK with buildozer
         run: |
