@@ -56,7 +56,7 @@ jobs:
           mkdir -p /tmp/cmdline-tools-extract
           unzip -q $ANDROID_HOME/cmdline-tools.zip -d /tmp/cmdline-tools-extract
           # Find the cmdline-tools directory (could be "cmdline-tools" or "tools")
-          CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 -name 'cmdline-tools' -o -name 'tools' | head -1)
+          CMDLINE_DIR=$(find /tmp/cmdline-tools-extract -maxdepth 1 \( -name 'cmdline-tools' -o -name 'tools' \) | head -1)
           if [ -z "$CMDLINE_DIR" ]; then
             echo "ERROR: No cmdline-tools or tools directory found"
             ls -la /tmp/cmdline-tools-extract/
