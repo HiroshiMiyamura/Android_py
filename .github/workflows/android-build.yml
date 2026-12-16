@@ -67,6 +67,11 @@ jobs:
           # Create legacy symlink so old buildozer paths (tools/bin/sdkmanager) still resolve
           ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
 
+      - name: Pin pip version globally via PIP_CONSTRAINT
+        run: |
+          echo "pip==24.0" > /tmp/pip-constraints.txt
+          echo "PIP_CONSTRAINT=/tmp/pip-constraints.txt" >> $GITHUB_ENV
+
       - name: Build APK with buildozer
         run: |
           buildozer android debug
