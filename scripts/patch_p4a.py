@@ -6,7 +6,7 @@ import os
 
 def patch_toolchain(p4a_dir):
     """Patch toolchain.py to use spec's build_tools_version instead of picking max."""
-    toolchain = os.path.join(p4a_dir, 'pythonforandroid', 'toolchain.py')
+    toolchain = os.path.join(p4a_dir, 'toolchain.py')
     with open(toolchain, 'r') as f:
         content = f.read()
 
@@ -31,7 +31,7 @@ def patch_toolchain(p4a_dir):
 
 def patch_build(p4a_dir):
     """Patch bootstraps/common/build/build.py to use P4A_BUILD_TOOLS_VERSION env var."""
-    buildpy = os.path.join(p4a_dir, 'pythonforandroid', 'bootstraps', 'common', 'build', 'build.py')
+    buildpy = os.path.join(p4a_dir, 'bootstraps', 'common', 'build', 'build.py')
     with open(buildpy, 'r') as f:
         content = f.read()
 
