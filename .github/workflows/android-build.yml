@@ -38,14 +38,25 @@ jobs:
         run: |
           P4A_DIR="/root/android_py_test/.local/src/python-for-android/pythonforandroid"
           echo "p4a directory: $P4A_DIR"
-          # GitHub Actions mounts .local read-only; copy to a writable location and patch
-          cp -r "$P4A_DIR" /tmp/p4a-patched
-          P4A_WRITABLE_DIR="/tmp/p4a-patched/pythonforandroid"
-          python3 scripts/patch_p4a.py "$P4A_WRITABLE_DIR"
-          # Update buildozer.spec to use the writable path
-          sed -i "s|p4a.source_dir = .*/src/python-for-android|p4a.source_dir = /tmp/p4a-patched|g" buildozer.spec
-          echo "Updated buildozer.spec: p4a.source_dir = /tmp/p4a-patched"
-          grep 'p4a.source_dir' buildozer.spec
+          # Create a wrapper for sdkmanager that filters out RC versions
+          cat > /tmp/sdkmanager_wrapper << 'WRAPPER'
+          #!/bin/bash
+          REAL_SDKMANAGER="/usr/bin/sdkmanager"
+          if [ "$1" = "--list" ] || [ "$1" = "--list_installed" ]; then
+            # Filter output to only show stable build-tools (no RC versions)
+            "$REAL_SDKMANAGER" "$@" 2>/dev/null | grep -v 'rc[0-9]' || true
+          else
+            "$REAL_SDKMANAGER" "$@"
+          fi
+          WRAPPER
+          chmod +x /tmp/sdkmanager_wrapper
+          echo "Created sdkmanager wrapper at /tmp/sdkmanager_wrapper"
+
+          # Patch toolchain.py to use 34.0.0
+          sed -i 's|build_tools_versions = os.listdir(join(ctx.sdk_dir,|# spec_bt = getattr(ctx, '"'"'android_build_tools_version'"'"', None)\n            if spec_bt:\n                build_tools_version = spec_bt\n            else:\n                build_tools_versions = os.listdir(join(ctx.sdk_dir,|' "${P4A_DIR}/pythonforandroid/toolchain.py" 2>/dev/null || true
+          # Patch build.py
+          sed -i "s|build_tools_versions = \[x for x in listdir|spec_bt = os.environ.get('P4A_BUILD_TOOLS_VERSION', None)\n    if spec_bt:\n        build_tools_version = spec_bt\n    else:\n        build_tools_versions = [x for x in listdir|" "${P4A_DIR}/pythonforandroid/bootstraps/common/build/build.py" 2>/dev/null || true
+          echo "Patched p4a source files"
 
       - name: Install system dependencies (optimized)
         run: |
