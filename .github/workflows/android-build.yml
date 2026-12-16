@@ -38,10 +38,14 @@ jobs:
         run: |
           P4A_DIR="/root/android_py_test/.local/src/python-for-android/pythonforandroid"
           echo "p4a directory: $P4A_DIR"
-          # p4a's toolchain.py and build.py have hardcoded max_build_tool_version() logic
-          # that picks the max version from SDK repository, ignoring buildozer.spec.
-          # We patch them to respect android.build_tools_version = 34.0.0.
-          python3 scripts/patch_p4a.py "$P4A_DIR"
+          # GitHub Actions mounts .local read-only; copy to a writable location and patch
+          cp -r "$P4A_DIR" /tmp/p4a-patched
+          P4A_WRITABLE_DIR="/tmp/p4a-patched/pythonforandroid"
+          python3 scripts/patch_p4a.py "$P4A_WRITABLE_DIR"
+          # Update buildozer.spec to use the writable path
+          sed -i "s|p4a.source_dir = .*/src/python-for-android|p4a.source_dir = /tmp/p4a-patched|g" buildozer.spec
+          echo "Updated buildozer.spec: p4a.source_dir = /tmp/p4a-patched"
+          grep 'p4a.source_dir' buildozer.spec
 
       - name: Install system dependencies (optimized)
         run: |
