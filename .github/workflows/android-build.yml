@@ -34,9 +34,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install --upgrade cython==0.29.36 buildozer "python-for-android>=2023.7.16,<2024.1.1"
 
-      - name: Patch p4a to respect android.build_tools_version
+      - name: Patch local p4a (used via p4a.source_dir in buildozer.spec)
         run: |
-          P4A_DIR=$(python3 -c "import pythonforandroid; print(pythonforandroid.__path__[0])")
+          P4A_DIR="/root/android_py_test/.local/src/python-for-android/pythonforandroid"
           echo "p4a directory: $P4A_DIR"
           # p4a's toolchain.py and build.py have hardcoded max_build_tool_version() logic
           # that picks the max version from SDK repository, ignoring buildozer.spec.
