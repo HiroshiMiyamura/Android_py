@@ -87,12 +87,10 @@ jobs:
           # Ensure destination directory exists and is clean
           rm -rf $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || true
           rm -rf $PLATFORM_SDK/cmdline-tools/latest 2>/dev/null || true
-          mv $CMDLINE_DIR $ANDROID_HOME/cmdline-tools/latest
-          mv $CMDLINE_DIR $PLATFORM_SDK/cmdline-tools/latest
-          rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
-          # Copy to both destinations (mv can fail if find returned stale path)
+          # Use cp -r instead of mv to avoid stale path issues
           cp -r "$CMDLINE_DIR" "$ANDROID_HOME/cmdline-tools/latest"
           cp -r "$CMDLINE_DIR" "$PLATFORM_SDK/cmdline-tools/latest"
+          rm -rf /tmp/cmdline-tools-extract $ANDROID_HOME/cmdline-tools.zip
           # Verify sdkmanager and lib/ exist after mv
           echo "=== Verify sdkmanager and lib/ ==="
           ls -la $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
