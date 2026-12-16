@@ -46,7 +46,7 @@ jobs:
       - name: Download and install command-line-tools
         run: |
           ANDROID_PLATFORM_SDK="/home/runner/.buildozer/android/platform"
-          mkdir -p $ANDROID_PLATFORM_SDK
+          mkdir -p $ANDROID_PLATFORM_SDK/cmdline-tools
           ANDROID_SDK_TOOLS="$ANDROID_PLATFORM_SDK/cmdline-tools"
           curl -fLo /tmp/cmdline-tools.zip \
             https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
