@@ -119,7 +119,6 @@ jobs:
           echo "skip=true" >> $GITHUB_OUTPUT
 
       - name: Save current lock hash to build artifacts
-        if: steps.compat-check.outputs.skip == 'false'
         run: |
           PLATFORM_DIR="$BUILD_DIR/android/platform"
           mkdir -p "$PLATFORM_DIR"
