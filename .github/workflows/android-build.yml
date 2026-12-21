@@ -84,8 +84,42 @@ jobs:
             ${{ env.BUILD_DIR }}/android/platform
           key: ${{ runner.os }}-android-${{ hashFiles('.github/build.env.lock') }}
 
-      # ─── 4. SDKセットアップ（キャッシュ復元済みならスキップ） ───
-      # buildozer.specのandroid.skip_update=Trueと整合するよう、build-tools;34.0.0を再インストール
+      # ─── 4. 互換性チェック（buildozer実行前） ───
+      # lock hashが一致しない場合はPLATFORM_DIR全体を削除し、後続のSDKセットアップで再インストールする。
+      - name: Pre-build compatibility check
+        id: compat-check
+        run: |
+          PLATFORM_DIR="$BUILD_DIR/android/platform"
+          LOCK_FILE=".github/build.env.lock"
+          CURRENT_LOCK_HASH=$(sha256sum "$LOCK_FILE" | cut -d' ' -f1)
+
+          # キャッシュされたビルド成果物が存在するか確認
+          if [ ! -d "$PLATFORM_DIR" ]; then
+            echo "No cached build artifacts found. Full build required."
+            echo "skip=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # キャッシュされたlock hashを取得（ビルド成果物内に保存済み）
+          CACHED_LOCK_HASH=""
+          if [ -f "$PLATFORM_DIR/lockfile.hash" ]; then
+            CACHED_LOCK_HASH=$(cat "$PLATFORM_DIR/lockfile.hash")
+          fi
+
+          # lock hashが一致しない → 環境が変わった → キャッシュ無効
+          if [ "$CURRENT_LOCK_HASH" != "$CACHED_LOCK_HASH" ]; then
+            echo "Build environment changed (p4a/NDK/API mismatch). Invalidating cache."
+            rm -rf "$PLATFORM_DIR"
+            echo "skip=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # すべて一致 — キャッシュが有効
+          echo "Build environment matches cached artifacts. Skipping compilation."
+          echo "skip=true" >> $GITHUB_OUTPUT
+
+      # ─── 5. SDKセットアップ（互換性チェックの後に移動 — キャッシュ無効時に再インストールするため） ───
+      # buildozer.specのandroid.skip_update=Trueと整合するよう、build-tools;34.0.0をインストール
       - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
           SDK_DIR="$ANDROID_HOME"
@@ -107,8 +141,6 @@ jobs:
           else
             echo "SDK already available from cache, skipping download."
           fi
-
-      # ─── 5. 互換性チェック（buildozer実行前） ───
       # キャッシュから復元されたビルド環境が現在のlock fileと一致するか確認。
       # 不一致の場合、ビルド成果物を破棄して再ビルドする。
       - name: Pre-build compatibility check
