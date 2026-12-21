@@ -4,7 +4,11 @@ from kivy.uix.label import Label
 
 class TestApp(App):
     def build(self):
-        return Label(text="Hello Android!", font_size=40)
+        return Label(
+            text="こんにちは Android！",
+            font_name="fonts/LINESeedJP_TTF_Rg.ttf",
+            font_size=40,
+        )
 
 
 if __name__ == "__main__":
