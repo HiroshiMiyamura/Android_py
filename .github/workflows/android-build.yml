@@ -51,8 +51,6 @@ jobs:
             libgl1-mesa-dev
 
       # ─── 2. pipパッケージのインストールとロックファイル生成 ───
-      # pip install後、p4a/buildozerのresolved versionを取得してロックファイルに保存。
-      # このロックファイルのhashをAndroidキャッシュキーに埋め込む。
       - name: Install build dependencies (cached pip)
         run: |
           python -m pip install "pip==24.0" "setuptools<70" wheel
@@ -87,8 +85,8 @@ jobs:
           key: ${{ runner.os }}-android-${{ hashFiles('.github/build.env.lock') }}
 
       # ─── 4. SDKセットアップ（キャッシュ復元済みならスキップ） ───
-      # buildozerが求めるbuild-tools 38.0.0rc2とplatforms;android-35をインストール
-      - name: Setup Android SDK (build-tools 38.0.0rc2)
+      # buildozer.specのandroid.skip_update=Trueと整合するよう、build-tools;34.0.0を再インストール
+      - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
           SDK_DIR="$ANDROID_HOME"
           if [ ! -d "$SDK_DIR/cmdline-tools/latest" ]; then
@@ -104,8 +102,7 @@ jobs:
             rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
             SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
             yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
-            # Install build-tools 38.0.0rc2 (required by current buildozer) and android-35 platform
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;38.0.0rc2" "platforms;android-35"
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
             ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
           else
             echo "SDK already available from cache, skipping download."
