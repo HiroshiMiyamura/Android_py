@@ -15,18 +15,10 @@ env:
   JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
   PIP_NO_CACHE_DIR: "1"
   PATH: "/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/bin:/usr/bin:/bin"
-  ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
-  NDK_HOME: /home/runner/.buildozer/android/platform/android-ndk
-  BUILD_DIR: /home/runner/.buildozer
 
 jobs:
   build-android:
     runs-on: ubuntu-22.04
-
-    # ─── 重要な変更: キャッシュの復元を最初に移動 ───
-    # キャッシュの復元をSDKセットアップより前にすることで、
-    # 既にキャッシュからSDK/NDK/ビルド済みPythonが復元されていれば、
-    # SDKの再ダウンロードとbuildozerのコンパイルをスキップできる。
 
     steps:
       - name: Checkout code
@@ -37,18 +29,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      # ─── 最重要: Androidキャッシュの復元（SDK/NDK/Pythonを先に復元） ───
-      - name: Cache Android SDK / NDK / build artifacts
-        id: cache-android
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}
-            ${{ env.NDK_HOME }}
-            ${{ env.BUILD_DIR }}/android/platform
-          key: ${{ runner.os }}-android-${{ hashFiles('buildozer.spec', '.github/workflows/android-build.yml') }}
-
-      # ─── システム依存のキャッシュ（apt） ───
+      # ─── 1. システム依存のキャッシュ（apt） ───
       - name: Cache system dependencies (apt)
         uses: actions/cache@v4
         with:
@@ -66,7 +47,7 @@ jobs:
             libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
             libgl1-mesa-dev
 
-      # ─── pipパッケージのキャッシュ ───
+      # ─── 2. pipパッケージのキャッシュ ───
       - name: Cache Python buildozer / p4a packages
         uses: actions/cache@v4
         with:
@@ -82,29 +63,35 @@ jobs:
           pip install cython==0.29.36 "python-for-android>=2023.7.16,<2024.1.1"
           pip install git+https://github.com/kivy/buildozer.git
 
-      # ─── SDKセットアップはキャッシュが効いていない場合のみ必要 ───
+      # ─── 3. Androidキャッシュ（SDK + NDK + 全プラットフォーム） ───
+      # 最も重い部分。buildozerの出力先をまるごとキャッシュする。
+      # キーは buildozer.spec と workflowのhash。specが変われば自動的に失效。
+      - name: Cache Android SDK / NDK / build artifacts
+        id: cache-android
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/.buildozer
+          key: ${{ runner.os }}-android-${{ hashFiles('buildozer.spec', '.github/workflows/android-build.yml') }}
+
+      # ─── 4. SDKセットアップ ───
       - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
-          SDK_DIR="$ANDROID_HOME"
-          # Check if SDK is already restored from cache
-          if [ ! -d "$SDK_DIR/cmdline-tools/latest" ]; then
-            mkdir -p "$SDK_DIR/cmdline-tools"
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
-            if [ ! -s /tmp/cmdline-tools.zip ] || ! file /tmp/cmdline-tools.zip | grep -q "Zip archive"; then
-              echo "ERROR: Failed to download valid cmdline-tools zip"
-              rm -f /tmp/cmdline-tools.zip
-              exit 1
-            fi
-            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
-            mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
-            rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
-            ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
-          else
-            echo "SDK already available from cache, skipping download."
+          SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+          if [ ! -s /tmp/cmdline-tools.zip ] || ! file /tmp/cmdline-tools.zip | grep -q "Zip archive"; then
+            echo "ERROR: Failed to download valid cmdline-tools zip"
+            rm -f /tmp/cmdline-tools.zip
+            exit 1
           fi
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+          mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+          rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
+          ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
 
       - name: Pin pip version globally via PIP_CONSTRAINT
         run: |
