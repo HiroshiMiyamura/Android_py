@@ -23,6 +23,11 @@ jobs:
   build-android:
     runs-on: ubuntu-22.04
 
+    # ─── 重要な変更: キャッシュの復元を最初に移動 ───
+    # キャッシュの復元をSDKセットアップより前にすることで、
+    # 既にキャッシュからSDK/NDK/ビルド済みPythonが復元されていれば、
+    # SDKの再ダウンロードとbuildozerのコンパイルをスキップできる。
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -32,7 +37,18 @@ jobs:
         with:
           python-version: '3.11'
 
-      # ─── 1. 基本システム依存のインストールとキャッシュ ───
+      # ─── 最重要: Androidキャッシュの復元（SDK/NDK/Pythonを先に復元） ───
+      - name: Cache Android SDK / NDK / build artifacts
+        id: cache-android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}
+            ${{ env.NDK_HOME }}
+            ${{ env.BUILD_DIR }}/android/platform
+          key: ${{ runner.os }}-android-${{ hashFiles('buildozer.spec', '.github/workflows/android-build.yml') }}
+
+      # ─── システム依存のキャッシュ（apt） ───
       - name: Cache system dependencies (apt)
         uses: actions/cache@v4
         with:
@@ -50,85 +66,45 @@ jobs:
             libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
             libgl1-mesa-dev
 
-      # ─── 2. pipパッケージのインストールとロックファイル生成 ───
+      # ─── pipパッケージのキャッシュ ───
+      - name: Cache Python buildozer / p4a packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/python3.11/dist-packages
+            ~/.local
+          key: ${{ runner.os }}-pypi-${{ hashFiles('.github/workflows/android-build.yml') }}
+          restore-keys: ${{ runner.os }}-pypi-
+
       - name: Install build dependencies (cached pip)
         run: |
           python -m pip install "pip==24.0" "setuptools<70" wheel
           pip install cython==0.29.36 "python-for-android>=2023.7.16,<2024.1.1"
           pip install git+https://github.com/kivy/buildozer.git
 
-      - name: Generate build environment lock file
-        run: |
-          mkdir -p .github
-          P4A_VER=$(pip show python-for-android 2>/dev/null | grep '^Version:' | awk '{print $2}' || echo 'unknown')
-          BZ_VER=$(pip show buildozer 2>/dev/null | grep '^Version:' | awk '{print $2}' || echo 'unknown')
-          SPEC_NDK=$(grep '^android.ndk' buildozer.spec | head -1 | sed 's/.*= *//')
-          SPEC_API=$(grep '^android.api ' buildozer.spec | sed 's/.*= *//')
-          SPEC_ARCHS=$(grep '^android.archs' buildozer.spec | sed 's/.*= *//')
-          printf 'p4a=%s\nbuildozer=%s\nndk=%s\napi=%s\narchs=%s\n' \
-            "$P4A_VER" "$BZ_VER" "$SPEC_NDK" "$SPEC_API" "$SPEC_ARCHS" \
-            > .github/build.env.lock
-          echo "Lock file:"
-          cat .github/build.env.lock
-
-      # ─── 3. Androidキャッシュの復元（SDK/NDK/Pythonを先に復元） ───
-      # キャッシュキーにロックファイルのhashを埋め込むことで、
-      # p4aの更新（Version変更）や環境変更を自動検知し、古い互換性のないビルド結果を使わないようにする。
-      - name: Cache Android SDK / NDK / build artifacts
-        id: cache-android
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}
-            ${{ env.NDK_HOME }}
-            ${{ env.BUILD_DIR }}/android/platform
-          key: ${{ runner.os }}-android-${{ hashFiles('.github/build.env.lock') }}
-
-      # ─── 5. 互換性チェック（buildozer実行前） ───
-      # lock hashが一致しない場合はPLATFORM_DIR全体を削除し、後続のSDKセットアップで再インストールする。
-      - name: Pre-build compatibility check
-        id: compat-check
-        run: |
-          PLATFORM_DIR="$BUILD_DIR/android/platform"
-          LOCK_FILE=".github/build.env.lock"
-          CURRENT_LOCK_HASH=$(sha256sum "$LOCK_FILE" | cut -d' ' -f1)
-
-          # キャッシュされたビルド成果物が存在するか確認
-          if [ ! -d "$PLATFORM_DIR" ]; then
-            echo "No cached build artifacts found. Full build required."
-            echo "skip=false" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # キャッシュされたlock hashを取得（ビルド成果物内に保存済み）
-          CACHED_LOCK_HASH=""
-          if [ -f "$PLATFORM_DIR/lockfile.hash" ]; then
-            CACHED_LOCK_HASH=$(cat "$PLATFORM_DIR/lockfile.hash")
-          fi
-
-          # lock hashが一致しない → 環境が変わった → キャッシュ無効
-          if [ "$CURRENT_LOCK_HASH" != "$CACHED_LOCK_HASH" ]; then
-            echo "Build environment changed (p4a/NDK/API mismatch). Invalidating cache."
-            rm -rf "$PLATFORM_DIR"
-            echo "skip=false" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # すべて一致 — キャッシュが有効
-          echo "Build environment matches cached artifacts. Skipping compilation."
-          echo "skip=true" >> $GITHUB_OUTPUT
-
-      - name: Save current lock hash to build artifacts
-        run: |
-          PLATFORM_DIR="$BUILD_DIR/android/platform"
-          mkdir -p "$PLATFORM_DIR"
-          sha256sum .github/build.env.lock | cut -d' ' -f1 > "$PLATFORM_DIR/lockfile.hash"
-          echo "Saved lock hash: $(cat "$PLATFORM_DIR/lockfile.hash")"
-
-      # ─── 6. SDKセットアップ（互換性チェックの後に移動 — キャッシュ無効時に再インストールするため） ───
-      # buildozer.specのandroid.skip_update=Trueと整合するよう、build-tools;34.0.0をインストール
+      # ─── SDKセットアップはキャッシュが効いていない場合のみ必要 ───
       - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
+          SDK_DIR="$ANDROID_HOME"
+          # Check if SDK is already restored from cache
+          if [ ! -d "$SDK_DIR/cmdline-tools/latest" ]; then
+            mkdir -p "$SDK_DIR/cmdline-tools"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            if [ ! -s /tmp/cmdline-tools.zip ] || ! file /tmp/cmdline-tools.zip | grep -q "Zip archive"; then
+              echo "ERROR: Failed to download valid cmdline-tools zip"
+              rm -f /tmp/cmdline-tools.zip
+              exit 1
+            fi
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+            mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
+            ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
+          else
+            echo "SDK already available from cache, skipping download."
+          fi
 
       - name: Pin pip version globally via PIP_CONSTRAINT
         run: |
