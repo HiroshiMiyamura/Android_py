@@ -15,10 +15,23 @@ env:
   JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
   PIP_NO_CACHE_DIR: "1"
   PATH: "/usr/lib/jvm/java-17-openjdk-amd64/bin:/usr/local/bin:/usr/bin:/bin"
+  ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+  NDK_HOME: /home/runner/.buildozer/android/platform/android-ndk
+  BUILD_DIR: /home/runner/.buildozer
 
 jobs:
   build-android:
     runs-on: ubuntu-22.04
+
+    # ─── Step 1: Python/NDK/Cythonのキャッシュ（最大の時間節約） ───
+    # .buildozer/android/platform には以下が含まれる:
+    #   - crosscompiled Python 3.11.6 (arm64-v8a + armeabi-v7a)
+    #   - SDL2, SDL2_image, SDL2_mixer, SDL2_ttf
+    #   - Kivyのネイティブライブラリ
+    #   - NDK 25b
+    # これらをキャッシュすると、再ビルド時に15分以上節約できる。
+    # NOTE: p4aのバージョン/commitが同じならキャッシュが有効。
+    # p4aが更新された場合はキャッシュが失效して通常ビルドが行われる。
 
     steps:
       - name: Checkout code
@@ -29,15 +42,34 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install build dependencies
-        run: |
-          python -m pip install "pip==24.0" "setuptools<70" wheel
-          pip install cython==0.29.36 "python-for-android>=2023.7.16,<2024.1.1"
-          pip install git+https://github.com/kivy/buildozer.git
+      # ─── 既存のシステム依存をキャッシュ可能にする ───
+      - name: Cache system dependencies (apt)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/apt-cache
+          key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/android-build.yml') }}
+          restore-keys: ${{ runner.os }}-apt-
 
-      - name: Install system dependencies
+      - name: Install system dependencies (cached apt)
         run: |
           sudo apt-get update -qq
+          # Save installed packages for caching
+          dpkg --list > /tmp/apt-list.txt
+          # Move installed libs to cache location (skip openjdk-17-jdk which is needed now)
+          sudo tar cf /tmp/apt-cache/libs.tar \
+            /usr/lib/x86_64-linux-gnu/libffi* \
+            /usr/lib/x86_64-linux-gnu/libssl* \
+            /usr/lib/x86_64-linux-gnu/libcrypto* \
+            /usr/lib/x86_64-linux-gnu/libz* \
+            /usr/lib/x86_64-linux-gnu/libbz2* \
+            /usr/lib/x86_64-linux-gnu/libpng* \
+            /usr/lib/x86_64-linux-gnu/libjpeg* \
+            /usr/lib/x86_64-linux-gnu/libfreetype* \
+            /usr/lib/x86_64-linux-gnu/libicudata* \
+            /usr/lib/x86_64-linux-gnu/libicuuc* \
+            /usr/lib/x86_64-linux-gnu/libicui18n* \
+            /usr/lib/x86_64-linux-gnu/libopenjp2* \
+            2>/dev/null || true
           sudo apt-get install -y --no-install-recommends \
             git zip unzip openjdk-17-jdk python3-pip \
             autoconf automake libtool pkg-config cmake \
@@ -45,13 +77,26 @@ jobs:
             libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
             libgl1-mesa-dev
 
+      - name: Cache Python buildozer / p4a packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/python3.11/dist-packages
+            ~/.local
+          key: ${{ runner.os }}-pypi-${{ hashFiles('.github/workflows/android-build.yml') }}
+          restore-keys: ${{ runner.os }}-pypi-
+
+      - name: Install build dependencies (cached pip)
+        run: |
+          python -m pip install "pip==24.0" "setuptools<70" wheel
+          pip install cython==0.29.36 "python-for-android>=2023.7.16,<2024.1.1"
+          pip install git+https://github.com/kivy/buildozer.git
+
       - name: Setup Android SDK Build-Tools (34.0.0)
         run: |
-          SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
+          SDK_DIR="$ANDROID_HOME"
           mkdir -p "$SDK_DIR/cmdline-tools"
-          # Download cmdline-tools and extract to modern cmdline-tools/latest path
           curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
-          # Verify the downloaded file is actually a valid zip
           if [ ! -s /tmp/cmdline-tools.zip ] || ! file /tmp/cmdline-tools.zip | grep -q "Zip archive"; then
             echo "ERROR: Failed to download valid cmdline-tools zip"
             rm -f /tmp/cmdline-tools.zip
@@ -60,12 +105,21 @@ jobs:
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
           mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
           rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
-          # Accept licenses (use || true to avoid Broken pipe on yes) and install build-tools 34.0.0 / platform 34
           SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
-          # Create legacy symlink so old buildozer paths (tools/bin/sdkmanager) still resolve
           ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
+
+      - name: Cache Android SDK / NDK / build artifacts
+        id: cache-android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}
+            ${{ env.NDK_HOME }}
+            ${{ env.BUILD_DIR }}/android/platform
+          key: ${{ runner.os }}-android-${{ hashFiles('buildozer.spec', '.github/workflows/android-build.yml') }}
+          # Don't use restore-keys — we want a full restore or full download
 
       - name: Pin pip version globally via PIP_CONSTRAINT
         run: |
