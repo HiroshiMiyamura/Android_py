@@ -84,7 +84,7 @@ jobs:
             ${{ env.ANDROID_HOME }}
             ${{ env.NDK_HOME }}
             ${{ env.BUILD_DIR }}/android/platform
-          key: ${{ runner.os }}-android-${{ hashFiles(.github/build.env.lock) }}
+          key: ${{ runner.os }}-android-${{ hashFiles('.github/build.env.lock') }}
 
       # ─── 4. SDKセットアップ（キャッシュ復元済みならスキップ） ───
       - name: Setup Android SDK Build-Tools (34.0.0)
