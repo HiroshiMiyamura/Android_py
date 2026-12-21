@@ -10,13 +10,15 @@ Kivy-based Android app (Python) built with Buildozer + python-for-android.
 ├── buildozer.spec          # Buildozer build configuration (requirements, target API, NDK, etc.)
 ├── .gitignore              # Git ignore rules (.venv/, .buildozer/, bin/, __pycache__, *.pyc, .local/)
 ├── fonts/
-│   └── LINESeedJP_TTF_Rg.ttf  # LINE Seed JP Regular font (Japanese text support)
+│   ├── LINESeedJP_TTF_Bd.ttf       # LINE Seed JP Bold font
+│   ├── LINESeedJP_TTF_Eb.ttf       # LINE Seed JP ExtraBold font
+│   ├── LINESeedJP_TTF_Rg.ttf       # LINE Seed JP Regular font (primary)
+│   └── LINESeedJP_TTF_Th.ttf       # LINE Seed JP Thin font
 ├── bin/                    # Build output directory (.apk files)
 ├── scripts/                # Utility scripts
 ├── .github/
-│   ├── workflows/
-│   │   └── android-build.yml  # GitHub Actions workflow (Android APK build)
-│   └── build.env.lock      # Build environment lock file (generated during CI)
+│   └── workflows/
+│       └── android-build.yml  # GitHub Actions workflow (Android APK build)
 └── CLAUDE.md               # This file
 ```
 
@@ -69,17 +71,15 @@ Kivy-based Android app (Python) built with Buildozer + python-for-android.
 
 1. **Checkout code**
 2. **Set up Python 3.11**
-3. **Cache system dependencies (apt)** — caches `.so` files
+3. **Cache system dependencies (apt)** — caches `.so` files (restore-keys for partial match)
 4. **Install system dependencies** — downloads apt packages
-5. **Install build dependencies (pip)** — p4a, buildozer, Cython
-6. **Generate build environment lock file** — saves resolved p4a/buildozer/NDK/API versions
-7. **Cache Android SDK / NDK / build artifacts** — **key includes lock file hash** (hidden cache failure prevention)
-8. **Setup Android SDK Build-Tools** — downloads cmdline-tools (skipped if already cached)
-9. **Pre-build compatibility check** — verifies lock hash matches; invalidates stale cache
-10. **Save current lock hash to build artifacts** — persists for next build comparison
-11. **Pin pip version globally** — via PIP_CONSTRAINT
-12. **Build APK** — `buildozer android debug` (120 min timeout)
-13. **Upload APK artifact**
+5. **Cache Python buildozer / p4a packages** — caches pip dist-packages (restore-keys for partial match)
+6. **Install build dependencies (pip)** — p4a, buildozer, Cython
+7. **Cache Android SDK / NDK / build artifacts** — **key = `hashFiles('buildozer.spec')` only** (workflow file excluded to persist across commits)
+8. **Setup Android SDK Build-Tools** — downloads cmdline-tools (skipped if already in cache)
+9. **Pin pip version globally** — via PIP_CONSTRAINT
+10. **Build APK** — `buildozer android debug` (120 min timeout)
+11. **Upload APK artifact**
 
 ### Caching Strategy (3 layers)
 
@@ -87,17 +87,63 @@ Kivy-based Android app (Python) built with Buildozer + python-for-android.
 |-----------|------|---------|
 | `apt-<workflow>` | `/tmp/apt-cache` | Saved .so library files |
 | `pypi-<workflow>` | `/usr/local/lib/python3.11/dist-packages`, `~/.local` | pip-installed packages |
-| `android-<spec+lock>` | SDK + NDK + `.buildozer/android/platform` | **Android SDK, NDK, cross-compiled Python, Kivy, SDL2** |
+| `android-<spec>` | **Full `.buildozer/`** | **SDK + NDK + cross-compiled Python, Kivy, SDL2** |
 
-**Hidden cache failure prevention**: The Android cache key embeds `hashFiles(.github/build.env.lock)`, which contains the resolved p4a version, buildozer version, NDK version, API level, and architectures. If p4a is updated on GitHub, the lock file changes → the cache key changes → the old incompatible cache is not restored.
+**Key design decisions**:
+- Android cache key uses `hashFiles('buildozer.spec')` **only** (not the workflow file). This allows the cache to persist across commits that only change the workflow file.
+- The `.buildozer` directory is cached entirely (not just SDK/NDK paths), so cross-compiled Python for all ABIs, Kivy, and SDL2 are all preserved.
 
 ### Build Times
 
-| Run | Buildozer Time | Notes |
-|-----|---------------|-------|
-| 1st (cancelled) | ~13 min | First full compilation |
-| 3rd (cancelled) | ~13.7 min | First successful full compilation |
-| 4th | ~22 min | Cache restored but p4a update caused rebuild (hidden failure demonstrated) |
+| Build | Buildozer Time | Notes |
+|-------|---------------|-------|
+| 1st (full) | ~13 min | First full compilation (no cache) |
+| Subsequent | ~12–13 min | Cache hit (setup ~45s, buildozer ~12min) |
+| Original (no cache) | ~20 min | No optimization |
+
+## Known Mistakes ( Lessons Learned)
+
+These mistakes were made during optimization attempts and were reverted. Documented here so future changes avoid them.
+
+### 1. Changed build-tools version (fatal)
+- **Mistake**: Changed `build-tools;34.0.0` to `38.0.0rc2` and `platforms;android-34` to `android-35`
+- **Cause**: Misinterpreted buildozer logs without checking `buildozer.spec`
+- **Lesson**: `buildozer.spec` has `android.skip_update = True`, so the workflow MUST match spec exactly. Never change build-tools or platform versions without updating spec too.
+
+### 2. hashFiles argument not quoted (workflow parse error)
+- **Mistake**: `hashFiles(.github/build.env.lock)` → YAML parse error, no jobs ran
+- **Fix**: `hashFiles('.github/build.env.lock')` (must be a string)
+- **Lesson**: `hashFiles()` always requires quoted string arguments.
+
+### 3. Duplicate step IDs (workflow parse error)
+- **Mistake**: Two steps declared `id: compat-check` in the same scope
+- **Fix**: Removed duplicate
+- **Lesson**: Every step `id` must be unique within a job.
+
+### 4. SDK setup ran BEFORE compatibility check (runtime error)
+- **Mistake**: Compatibility check deleted `PLATFORM_DIR` (including build-tools), but SDK setup already ran, so buildozer couldn't find build-tools
+- **Fix**: Always run SDK setup (it skips if already present)
+- **Lesson**: Steps that modify paths must run after any steps that depend on those paths.
+
+### 5. Lock hash not saved on cache hit (silent failure)
+- **Mistake**: `if: steps.compat-check.outputs.skip == 'false'` → lock hash only saved on cache miss
+- **Fix**: Always save lock hash
+- **Lesson**: All state-dependent artifacts should be updated on every run.
+
+### 6. Cache key included workflow file (cache always invalidated)
+- **Mistake**: `hashFiles('buildozer.spec', 'android-build.yml')` → every commit changed the workflow file hash, invalidating the cache
+- **Fix**: `hashFiles('buildozer.spec')` only
+- **Lesson**: Cache keys should only include things that actually represent the build environment, not files that change frequently (like workflow files).
+
+### 7. Over-engineered cache strategy (unreliable)
+- **Mistake**: Added lock file generation, compatibility checks, pre-build validation, step reordering
+- **Result**: Constant breakages, hard to maintain
+- **Lesson**: **Simple is better**. Three `actions/cache` steps with correct paths and keys are sufficient. Do NOT add custom validation logic.
+
+### 8. Restored from 0df2bb3 wiped font changes (data loss)
+- **Mistake**: `git checkout 0df2bb3 -- .` restored ALL files to old state, losing `main.py` font changes and `buildozer.spec` `.ttf` extension
+- **Fix**: `git checkout 0df2bb3 -- <specific-files>` or restore specific files
+- **Lesson**: Never checkout a single commit to restore the entire working tree. Always use file-specific paths.
 
 ## Requirements (buildozer.spec)
 
