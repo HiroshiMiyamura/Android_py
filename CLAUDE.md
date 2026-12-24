@@ -168,3 +168,20 @@ requirements = python3==3.11.6,hostpython3==3.11.6,kivy
 - Build directory: `.buildozer/` (gitignored)
 - SDK path: `/home/runner/.buildozer/android/platform/android-sdk` (hardcoded in spec)
 - NDK path: `/home/runner/.buildozer/android/platform/android-ndk` (hardcoded in spec)
+
+## ローカル UI 確認
+
+- **対象環境**: Galaxy Z Fold 7 / proot-distro (Linux ユーザーランド / Mesa / Turnip)
+- **目的**: APK ビルド（Buildozer / NDK / SDK / JDK）を行わずに Kivy の UI 確認を最速で行う
+- **使用ファイル**:
+  - `scripts/ui_preview.sh` — 画面プリセット切替・フォールバック付き起動スクリプト
+  - `docs/local_ui_setup.md` — セットアップ手順・切り分けコマンド
+- **セットアップコマンド**（proot-distro 内）:
+  ```bash
+  sudo apt-get install -y libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev libgl1-mesa-dev
+  python3 -m venv .venv && . .venv/bin/activate
+  pip install "pip==24.0" "setuptools<70" && pip install "kivy>=2023.7.16,<2024.1.1"
+  ```
+- **起動コマンド**: `./scripts/ui_preview.sh` （引数: `cover` / `fold` / `dex` / `custom` / `--mesa-sw`）
+- **画面プリセット**: `cover` (300×1332) / `fold` (448×1158) / `dex` (950×732) / `custom`
+- **画面制御**: `APP_WINDOW_SIZE` 環境変数で解像度を指定（例: `APP_WINDOW_SIZE=448x1158`）
