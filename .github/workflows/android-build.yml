@@ -72,7 +72,7 @@ jobs:
         with:
           path: |
             /home/runner/.buildozer
-          key: ${{ runner.os }}-android-${{ hashFiles('buildozer.spec') }}
+          key: ${{ runner.os }}-android
 
       # ─── 4. SDKセットアップ ───
       - name: Setup Android SDK Build-Tools (34.0.0)
