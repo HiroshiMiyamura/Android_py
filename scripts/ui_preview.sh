@@ -75,10 +75,7 @@ else
   RES="${WIDTH}x${HEIGHT}"
 fi
 
-# ── 環境変数設定（既存 > スクリプト > 既定） ──
-export KIVY_WINDOW="${KIVY_WINDOW:-$RES}"
-export KIVY_DPI="${KIVY_DPI:-420}"
-export KIVY_METRICS_DENSITY="${KIVY_METRICS_DENSITY:-3.5}"
+# 環境変数は既存のみを尊重。スクリプトからは設定しない。
 
 # Mesa / Turnip 環境向け
 if [ "$MESASOFT" = "1" ]; then
@@ -87,8 +84,8 @@ if [ "$MESASOFT" = "1" ]; then
   export MESA_GL_VERSION="GL 3.0"
   echo "[ui_preview] mesa-sw フォールバック有効: GL_DRIVERS=$GL_DRIVERS"
 else
-  export KIVY_GL_BACKEND="${KIVY_GL_BACKEND:-gl}"
-  echo "[ui_preview] Mesa / Turnip 描画 (GL_BACKEND=$KIVY_GL_BACKEND)"
+  unset KIVY_GL_BACKEND
+  echo "[ui_preview] Mesa / Turnip 描画 (GL_BACKEND=auto-detect)"
 fi
 
 # ── 仮想環境の有効化と実行 ──
