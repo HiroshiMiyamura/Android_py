@@ -31,18 +31,12 @@ for _d in _RESOURCE_CANDIDATES:
         resource_add_path(_d)
 
 from ui import GameScreen
-from ui.widgets import SudokuBoard
+from ui.widgets import sp
 from storage import SaveManager
 
 
 # ── APP_WINDOW_SIZE hook (scripts/ui_preview.sh compat) ──
 _APP_SIZE = os.environ.get("APP_WINDOW_SIZE", "")
-
-
-def sp(size):
-    """Simple sp() helper for Python-only UI."""
-    from kivy.core.window import Window
-    return int(size * Window.width / 960.0)  # scale from 960px reference
 
 
 # ── Difficulty Selection Screen (built in Python, no KV needed) ──
@@ -56,7 +50,7 @@ class DifficultyScreen(Screen):
 
     def _build_ui(self):
         outer = BoxLayout(orientation="vertical", padding=20, spacing=20)
-        outer.pos_hint = {"center_x": 0.5}
+        outer.pos_hint = {"center_x": 0.5, "center_y": 0.5}
 
         title = Label(
             text="難易度を選択",
@@ -70,10 +64,10 @@ class DifficultyScreen(Screen):
         button_layout.height = button_layout.minimum_height
 
         for level, (jp, font) in [
-            ("easy", ("ゆるしい", "LINESeedJP_TTF_Rg")),
+            ("easy", ("かんたん", "LINESeedJP_TTF_Rg")),
             ("normal", ("ふつう", "LINESeedJP_TTF_Rg")),
             ("hard", ("むずかしい", "LINESeedJP_TTF_Bd")),
-            ("expert", ("けんか", "LINESeedJP_TTF_Bd")),
+            ("expert", ("とつべつ", "LINESeedJP_TTF_Bd")),
         ]:
             btn = Button(
                 text=f"{level.title()} — {jp}",
@@ -99,13 +93,19 @@ class SudokuApp(App):
     """Main Kivy App for the Sudoku game."""
 
     def build(self):
-        # Load KV file (GameScreen layout).
-        # Try APK path first; fall back to local dev path.
-        import os as _os
-        kv_path = "ui/sudoku.kv"
-        if not _os.path.exists(kv_path):
-            kv_path = "sudoku_app/ui/sudoku.kv"
-        Builder.load_file(kv_path)
+        # Idempotent: Kivy 2.x run() may call build() again if a harness
+        # (or a test) already built the app — never create two UI trees.
+        if self.root is not None:
+            return self.root
+
+        # KV layout file (all UI is currently built in Python; the KV file
+        # is a placeholder kept for future KV layouts).  Resolve it relative
+        # to this file — on Android the CWD is NOT the package root, so a
+        # bare relative path here used to raise FileNotFoundError and crash
+        # the app at startup.  Missing file is not fatal.
+        kv_path = os.path.join(_HERE, "ui", "sudoku.kv")
+        if os.path.exists(kv_path):
+            Builder.load_file(kv_path)
 
         sm = ScreenManager(transition=SwapTransition())
 

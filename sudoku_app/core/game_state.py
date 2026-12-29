@@ -80,7 +80,7 @@ class GameState:
             return False
 
         old = self.entries[row][col]
-        # Check for immediate conflict with other entries (not givens).
+        # Check for immediate conflict (against givens and other entries).
         if self._has_conflict(row, col, digit):
             return False
 
@@ -198,18 +198,25 @@ class GameState:
     # Conflict / win detection
     # ------------------------------------------------------------------
 
+    def _cell(self, row: int, col: int) -> int:
+        """Display value of a cell (entry overrides given)."""
+        return self.entries[row][col] or self.givens[row][col]
+
     def _has_conflict(self, row: int, col: int, digit: int) -> bool:
-        """Check if placing *digit* at (row, col) conflicts with existing entries."""
+        """Check if *digit* at (row, col) conflicts with row/column/box.
+
+        Conflicts are checked against both givens and other entries.
+        """
         for c in range(9):
-            if c != col and self.entries[row][c] == digit:
+            if c != col and self._cell(row, c) == digit:
                 return True
         for r in range(9):
-            if r != row and self.entries[r][col] == digit:
+            if r != row and self._cell(r, col) == digit:
                 return True
         box_r, box_c = 3 * (row // 3), 3 * (col // 3)
         for r in range(box_r, box_r + 3):
             for c in range(box_c, box_c + 3):
-                if (r, c) != (row, col) and self.entries[r][c] == digit:
+                if (r, c) != (row, col) and self._cell(r, c) == digit:
                     return True
         return False
 

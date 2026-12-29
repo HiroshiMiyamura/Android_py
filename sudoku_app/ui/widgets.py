@@ -1,34 +1,60 @@
-"""Custom Kivy widgets for the Sudoku board and UI controls.
+"""Custom Kivy widgets for the Sudoku board.
 
-This environment (Mesa/Turnip on Android) does NOT render Canvas reliably.
-Build the board entirely with Widget children:
-  - GridLayout for the 9×9 cell grid (automatic positioning)
-  - Label children for text (digits + pencil marks)
-  - Button children for cell background coloring
+Rendering strategy (final, after the Mesa/Turnip white-screen saga):
+
+  - 100% widget-based, **no Canvas at all**:
+      * 81 :class:`Button` cells — solid ``background_color`` fills; the
+        grid lines appear as the gaps between rounded tiles.
+      * :class:`Label` children for digits and pencil marks.
+  - Why not Canvas: the local preview runs Kivy 2.3 on Mesa/zink, where
+    the canvas ``Text`` instruction is broken and 1px ``Line`` primitives
+    are unreliable.  Button tiles + Labels are ordinary Kivy primitives
+    that render identically in the venv and in the APK (Kivy 2023.7.x).
+
+The board is a :class:`FloatLayout` so the 9×9 :class:`GridLayout`
+child can be sized with ``size_hint`` — a bare ``Widget`` does not size
+its children, which is what left the old grid a 100×100 stub.
 """
 
 from __future__ import annotations
 
 from kivy.properties import ListProperty, ObjectProperty
-from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
-from kivy.uix.widget import Widget
 
 
 # ---------------------------------------------------------------------------
-# SudokuBoard — pure Widget children (GridLayout + Labels)
+# Palette (dark theme, matches the Kivy default window background)
 # ---------------------------------------------------------------------------
 
-class SudokuBoard(Widget):
-    """9×9 grid built with Widget children only (no Canvas).
+_TILE_A = (0.13, 0.15, 0.18, 1.0)   # even 3×3 boxes
+_TILE_B = (0.10, 0.12, 0.15, 1.0)   # odd 3×3 boxes
+_TILE_SEL = (0.20, 0.36, 0.56, 1.0)  # selected cell
+_TILE_CONFLICT = (0.55, 0.13, 0.13, 1.0)
+_GIVEN_COLOR = (0.95, 0.95, 0.92, 1.0)
+_ENTRY_COLOR = (0.40, 0.78, 1.0, 1.0)
+_PENCIL_COLOR = (0.72, 0.76, 0.86, 0.85)
+_FONT_RG = "fonts/LINESeedJP_TTF_Rg.ttf"
+_FONT_TH = "fonts/LINESeedJP_TTF_Th.ttf"
 
-    Uses a GridLayout (9×9) for automatic cell positioning.
-    Label children for text.  Button (Widget) for colored fills.
+
+# ---------------------------------------------------------------------------
+# SudokuBoard — GridLayout of Button cells + Label children
+# ---------------------------------------------------------------------------
+
+class SudokuBoard(FloatLayout):
+    """9×9 board built exclusively from widget children.
+
+    Data flows one way: the game screen calls :meth:`push` with the
+    current game state after every change; the board copies it and
+    re-renders.  Cell selection flows the other way (touch →
+    ``selected``), which the game screen mirrors.
     """
 
-    # ── Data ──
+    # ── Data (pushed by GameScreen via push(); mirrored as properties
+    #    for external inspection) ──
     givens = ListProperty([])
     entries = ListProperty([])
     solution = ListProperty([])
@@ -36,209 +62,203 @@ class SudokuBoard(Widget):
     conflicts = ListProperty([])
     pencil_marks = ObjectProperty(None, allownone=True)
 
-    # ── Colors ──
-    BG_COLOR = ListProperty([0.95, 0.95, 0.93, 1.0])
-    BORDER_COLOR = ListProperty([0.35, 0.35, 0.35, 1.0])
-    THICK_BORDER_COLOR = ListProperty([0.15, 0.15, 0.15, 1.0])
-    GIVEN_COLOR = ListProperty([0.12, 0.12, 0.12, 1.0])
-    ENTRY_COLOR = ListProperty([0.15, 0.45, 0.85, 1.0])
-    CONFLICT_COLOR = ListProperty([0.90, 0.25, 0.25, 1.0])
-    PENCIL_COLOR = ListProperty([0.3, 0.3, 0.6, 1.0])
-
-    # Internal
-    _grid: GridLayout | None = None
-    _cell_widgets: list[Widget] = []   # cell fills (Widgets)
-    _digit_labels: list[Label] = []
-    _pencil_labels: list[Label] = []
-    _dirty = True
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        # Rendering data — plain Python attributes, immune to Kivy
+        # property copy/dispatch semantics (the game state mutates its
+        # lists in place, and Kivy ListProperty copies on assignment).
+        self._data = {
+            "givens": [],
+            "entries": [],
+            "solution": [],
+            "conflicts": [],
+            "pencil_marks": None,
+        }
 
-        # Build a GridLayout (9 cols, 9 rows) as the board content.
-        self._grid = GridLayout(cols=9, rows=9)
-        self._grid.spacing = 1  # gap between cells (border)
+        self._grid = GridLayout(
+            cols=9, rows=9, spacing=2,
+            size_hint=(1, 1),
+            pos_hint={"center_x": 0.5, "center_y": 0.5},
+        )
+
+        # 81 cell tiles (Buttons give us a background without any Canvas).
+        # The digit/pencil Labels are children of their cell Button; a
+        # Button is not a layout, so the labels' pos/size must be kept in
+        # sync with the cell manually (see _sync_labels).
+        self._cells: list[Button] = []
+        self._digit_labels: list[Label] = []
+        self._pencil_labels: list[Label] = []
+        for _ in range(81):
+            cell = Button(background_color=_TILE_A, size_hint=(1, 1))
+            pencil = Label(
+                text="", halign="center", valign="middle",
+                font_name=_FONT_TH, color=_PENCIL_COLOR,
+            )
+            digit = Label(
+                text="", halign="center", valign="middle",
+                font_name=_FONT_RG, color=_GIVEN_COLOR,
+            )
+            cell.add_widget(pencil)
+            cell.add_widget(digit)
+            self._cells.append(cell)
+            self._digit_labels.append(digit)
+            self._pencil_labels.append(pencil)
+            self._grid.add_widget(cell)
+
+            # A Button is not a layout: keep the labels glued to their
+            # cell whenever the GridLayout moves/resizes it.
+            def sync(*_a, _c=cell, _d=digit, _p=pencil):
+                _d.pos = _c.pos
+                _d.size = _c.size
+                _p.pos = _c.pos
+                _p.size = _c.size
+
+            cell.bind(pos=sync, size=sync)
+            sync()
+
         self.add_widget(self._grid)
 
         self.bind(
-            pos=self._schedule_redraw,
-            size=self._schedule_redraw,
-            givens=self._schedule_redraw,
-            entries=self._schedule_redraw,
-            solution=self._schedule_redraw,
-            selected=self._schedule_redraw,
-            conflicts=self._schedule_redraw,
-            pencil_marks=self._schedule_redraw,
+            size=self._on_geometry,
+            pos=self._on_geometry,
+            selected=self._redraw,
         )
+        self._on_geometry()
+        self._redraw()
 
     # ------------------------------------------------------------------
-    # Hit testing
+    # Touch handling
     # ------------------------------------------------------------------
-
-    def hit_test(self, x: float, y: float) -> tuple[int, int] | None:
-        if self._grid is None or not self.givens:
-            return None
-        # Use relative position to find the cell index.
-        if not self.collide_point(x, y):
-            return None
-        # Map abs coords to relative coords within the board.
-        rel_x = x - self.pos[0]
-        rel_y = self.pos[1] + self.size[1] - y  # flip: 0 at top
-        # Approximate cell size (board has spacing).
-        board_w = self.width
-        board_h = self.height
-        cs_w = board_w / 9.0
-        cs_h = board_h / 9.0
-        col = int(rel_x / cs_w)
-        row = int(rel_y / cs_h)
-        if 0 <= row < 9 and 0 <= col < 9:
-            return (row, col)
-        return None
 
     def on_touch_down(self, touch):
-        if self.collide_point(*touch.pos):
-            cell = self.hit_test(touch.x, touch.y)
-            if cell:
-                parent = self.parent
-                while parent:
-                    if hasattr(parent, "start_new_game"):
-                        parent.selected = cell
-                        return True
-                    parent = parent.parent
+        if not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+        row, col = self._cell_at(touch.x, touch.y)
+        if row is not None:
+            self.selected = (row, col)
+            return True
         return super().on_touch_down(touch)
 
+    def _cell_at(self, x: float, y: float) -> tuple[int | None, int | None]:
+        """Map window coords to (row, col); row 0 = top."""
+        if self.width <= 0 or self.height <= 0:
+            return None, None
+        rel_x = x - self.x
+        rel_y = self.y + self.height - y  # flip: 0 at top
+        col = int(rel_x / (self.width / 9.0))
+        row = int(rel_y / (self.height / 9.0))
+        if 0 <= row < 9 and 0 <= col < 9:
+            return row, col
+        return None, None
+
     # ------------------------------------------------------------------
-    # Redraw (Widgets only — no Canvas)
+    # Sizing / label tracking
     # ------------------------------------------------------------------
 
-    def _schedule_redraw(self, *args):
-        if self._dirty:
-            self._do_redraw()
-            self._dirty = False
+    def _on_geometry(self, *args):
+        """Scale the fonts to the current cell size.
 
-    def _do_redraw(self):
-        # Clear old cells (keep grid, just remove all child widgets of grid).
-        if self._grid:
-            for child in self._grid.children[:]:
-                self._grid.remove_widget(child)
-        self._cell_widgets.clear()
-        self._digit_labels.clear()
-        self._pencil_labels.clear()
+        (Label positions are kept in sync by the per-cell bindings in
+        ``__init__`` — the board-level handler fires before the
+        GridLayout has re-laid-out the cells, so it must not set
+        positions itself.)
+        """
+        cell = min(self.width, self.height) / 9.0
+        digit_size = max(10, int(cell * 0.45))
+        pencil_size = max(7, int(cell * 0.20))
+        for lbl in self._digit_labels:
+            lbl.font_size = digit_size
+        for lbl in self._pencil_labels:
+            lbl.font_size = pencil_size
 
-        if not self.givens or not self.entries:
-            return  # no data → just empty grid
+    # ------------------------------------------------------------------
+    # Redraw (widgets only)
+    # ------------------------------------------------------------------
 
-        # Create 81 cell widgets.
-        for r in range(9):
-            for c in range(9):
-                # Use a Widget (not Label) for the cell fill.
-                cell_widget = Widget()
-                cell_widget.background_color = self._cell_fill(r, c)[:3] + (1.0,)
-                cell_widget.background_normal = ''
-                self._grid.add_widget(cell_widget)
-                self._cell_widgets.append(cell_widget)
+    def push(self, givens, entries, solution, pencil_marks, conflicts):
+        """Push game data into the board and re-render.
 
-                # Digit label (if applicable).
-                digit = self._get_display_digit(r, c)
-                if digit != 0:
-                    font_size = max(12, int(min(self.width, self.height) / 9 * 0.4))
-                    if len(self.givens) > r and len(self.givens[0]) > c:
-                        if self.givens[r][c] != 0:
-                            color = self.GIVEN_COLOR
-                        else:
-                            color = self.ENTRY_COLOR
-                    else:
-                        if (r, c) in self.conflicts:
-                            color = self.CONFLICT_COLOR
-                        else:
-                            color = self.ENTRY_COLOR
+        The game state mutates its lists/dicts in place (``enter_digit``,
+        ``set_pencil``, ...) and Kivy's ``ListProperty`` copies values on
+        assignment — so the data is copied into plain attributes and the
+        redraw is triggered explicitly.  This is deterministic regardless
+        of Kivy version (2.3.x local / 2023.7.x APK).
+        """
+        self._data = {
+            "givens": [row[:] for row in givens] if givens else [],
+            "entries": [row[:] for row in entries] if entries else [],
+            "solution": [row[:] for row in solution] if solution else [],
+            "conflicts": list(conflicts) if conflicts else [],
+            "pencil_marks": {k: set(v) for k, v in (pencil_marks or {}).items()},
+        }
+        # Mirror to the public properties (external inspection only).
+        self.givens = self._data["givens"]
+        self.entries = self._data["entries"]
+        self.solution = self._data["solution"]
+        self.conflicts = self._data["conflicts"]
+        self.pencil_marks = self._data["pencil_marks"]
+        self._redraw()
 
-                    lbl = Label(
-                        text=str(digit),
-                        font_name=self._font_rg,
-                        font_size=font_size,
-                        color=color,
-                    )
-                    self._grid.add_widget(lbl)
-                    self._digit_labels.append(lbl)
+    def refresh(self):
+        """Unconditionally re-render the board from its current data."""
+        self._redraw()
 
-        # Pencil mark labels
-        if not self.pencil_marks:
-            return
+    def _redraw(self, *args):
+        data = self._data
+        givens, entries = data["givens"], data["entries"]
+        conflicts = data["conflicts"]
+        marks = data["pencil_marks"] or {}
+        selected = self.selected
 
-        font_size_th = max(8, int(min(self.width, self.height) / 9 * 0.18))
+        for i in range(81):
+            r, c = divmod(i, 9)
+            cell = self._cells[i]
 
-        for (r, c), marks in self.pencil_marks.items():
-            if not marks:
-                continue
-            # Insert pencil marks as labels in the cell's widget index.
-            # We need to insert them AT the cell position (index = r*9 + c).
-            cell_idx = r * 9 + c
-            font_th = self._font_th
+            # ── tile color ──
+            if selected == (r, c):
+                cell.background_color = _TILE_SEL
+            elif (r, c) in conflicts:
+                cell.background_color = _TILE_CONFLICT
+            else:
+                box = (r // 3 + c // 3) % 2
+                cell.background_color = _TILE_A if box == 0 else _TILE_B
 
-            for idx, d in enumerate(sorted(marks)):
-                lbl = Label(
-                    text=str(d),
-                    font_name=font_th,
-                    font_size=font_size_th,
-                    color=self.PENCIL_COLOR,
-                )
-                self._grid.add_widget(lbl)
-                self._pencil_labels.append(lbl)
+            # ── digit ──
+            digit = 0
+            if entries and len(entries) > r and len(entries[0]) > c:
+                digit = entries[r][c]
+            is_given = False
+            if digit == 0 and givens and len(givens) > r and len(givens[0]) > c:
+                digit = givens[r][c]
+                is_given = digit != 0
 
-    def _cell_fill(self, row: int, col: int) -> tuple[float, float, float]:
-        box_r, box_c = row // 3, col // 3
-        color = (0.04, 0.04, 0.04) if (box_r + box_c) % 2 == 0 else (0, 0, 0)
+            dlabel = self._digit_labels[i]
+            if digit:
+                dlabel.text = str(digit)
+                dlabel.color = _GIVEN_COLOR if is_given else _ENTRY_COLOR
+            else:
+                dlabel.text = ""
 
-        if self.selected == (row, col):
-            color = (0.30, 0.45, 0.65)
+            # ── pencil marks (hidden while the cell holds a digit) ──
+            plabel = self._pencil_labels[i]
+            if digit == 0 and (r, c) in marks and marks[(r, c)]:
+                plabel.text = self._format_marks(marks[(r, c)])
+            else:
+                plabel.text = ""
 
-        if (row, col) in self.conflicts:
-            color = (0.60, 0.10, 0.10)
-
-        return color
-
-    def _get_display_digit(self, row: int, col: int) -> int:
-        if len(self.entries) > row and len(self.entries[0]) > col:
-            val = self.entries[row][col]
-            if val != 0:
-                return val
-        if len(self.givens) > row and len(self.givens[0]) > col:
-            return self.givens[row][col]
-        return 0
-
-    # ── Fonts ──
-    _font_rg = "fonts/LINESeedJP_TTF_Rg.ttf"
-    _font_th = "fonts/LINESeedJP_TTF_Th.ttf"
+    @staticmethod
+    def _format_marks(digits) -> str:
+        """Flow sorted digits into a 3×3 text block."""
+        ds = sorted(digits)
+        rows = [" ".join(str(d) for d in ds[k * 3:(k + 1) * 3]) for k in range(3)]
+        return "\n".join(row for row in rows if row)
 
 
 # ---------------------------------------------------------------------------
-# UI control widgets
+# sp() helper — scale a design size to the current window width
 # ---------------------------------------------------------------------------
 
-class DifficultyBar(BoxLayout):
-    """Horizontal bar of difficulty buttons."""
-
-    on_select = ObjectProperty(None, allownone=True)
-
-    def __init__(self, **kwargs):
-        super().__init__(spacing=4, size_hint_y=None, height=28, **kwargs)
-        for label in ("Easy", "Normal", "Hard", "Expert"):
-            btn = Button(
-                text=label,
-                font_name="fonts/LINESeedJP_TTF_Rg.ttf",
-                font_size=sp(11),
-                size_hint_x=0.25,
-            )
-            btn.bind(on_release=lambda *a, l=label.lower(): self._on_select(l))
-            self.add_widget(btn)
-
-    def _on_select(self, level: str):
-        if self.on_select:
-            self.on_select(level)
-
-
-def sp(size):
-    """Simple sp() helper for KV-less usage."""
+def sp(size: float) -> int:
+    """Scale from a 960px-wide design reference to the actual window."""
     from kivy.core.window import Window
-    return int(size * Window.width / 960.0)
+    return max(6, int(size * Window.width / 960.0))

@@ -1,25 +1,33 @@
 """Main play screen for the Sudoku game.
 
 Bridges UI events to :class:`core.game_state.GameState`.
-Builds the full UI in Python (no KV dependency for layout).
+All UI is built in Python (no KV layout dependency).
+
+Data flow (one way, explicit — the old code updated screen-level
+properties but never pushed them to the board widget, which is why the
+grid rendered empty):
+
+    GameState ──_sync_board()──▶ GameScreen props ──board.push()──▶ board data ──▶ Labels
+
+Selection flows back:  touch ──▶ SudokuBoard.selected ──▶ GameScreen.selected
 """
 
 from __future__ import annotations
 
-import time
-from typing import Optional, Tuple
+from typing import Optional
 
 from kivy.clock import Clock
 from kivy.properties import ListProperty, ObjectProperty, StringProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
 
 try:
-    from .widgets import SudokuBoard
+    from .widgets import SudokuBoard, sp
 except ImportError:
-    from widgets import SudokuBoard
+    from widgets import SudokuBoard, sp
 
 
 # ---------------------------------------------------------------------------
@@ -27,111 +35,120 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 class GameScreen(Screen):
-    """Main game screen: board, number pad, timer, status.
+    """Main game screen: board, number pad, timer, status."""
 
-    All UI is built in Python (no KV file needed).
-    """
-
-    # ── Bound properties (synced with KV) ──
+    # ── State properties (mirrored onto the board widget in _sync_board) ──
     givens = ListProperty([])
     entries = ListProperty([])
-    pencil_marks = ObjectProperty(None, allownone=True)
     solution = ListProperty([])
     selected = ObjectProperty(None, allownone=True)
     conflicts = ListProperty([])
+    pencil_marks = ObjectProperty(None, allownone=True)
     timer_text = StringProperty("00:00")
     status = StringProperty("")
-    status_color = ListProperty([0.0, 0.0, 0.0, 1.0])
-    title = StringProperty("ナンプレ")
-
-    # Board size hint — overridden when the root layout is ready.
-    board_size = ListProperty([200, 200])
+    status_color = ListProperty([1.0, 1.0, 1.0, 1.0])
 
     # ── Internal state ──
-    _game_state = None  # type: ignore
-    _save_manager = None  # type: ignore
-    _timer_callback = None  # type: ignore
-    _board_widget: Optional[SudokuBoard] = None
+    _game_state = None
+    _save_manager = None
+    _timer_callback = None
+    _board: Optional[SudokuBoard] = None
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._build_ui()
 
     # ------------------------------------------------------------------
-    # UI builder (Python-only layout)
+    # UI builder
     # ------------------------------------------------------------------
 
     def _build_ui(self):
-        """Build the entire UI hierarchy in Python."""
-        outer = BoxLayout(orientation="vertical", padding=4, spacing=4)
+        outer = BoxLayout(orientation="vertical", padding=6, spacing=6)
 
         # ── Top bar: title + timer ──
-        top = BoxLayout(size_hint_y=None, height=36, spacing=8)
-        title_lbl = Label(
+        top = BoxLayout(size_hint_y=None, height=sp(36), spacing=8)
+        top.add_widget(Label(
             text="ナンプレ",
             font_name="fonts/LINESeedJP_TTF_Bd.ttf",
-            font_size=self._sp(18),
-        )
-        timer_lbl = Label(
+            font_size=sp(20),
+        ))
+        self._timer_label = Label(
             text="00:00",
-            font_size=self._sp(16),
+            font_size=sp(18),
             halign="right",
         )
-        top.add_widget(title_lbl)
-        top.add_widget(timer_lbl)
+        self.bind(timer_text=lambda i, v: setattr(self._timer_label, "text", v))
+        top.add_widget(self._timer_label)
         outer.add_widget(top)
 
         # ── Difficulty bar ──
-        diff_bar = BoxLayout(size_hint_y=None, height=28, spacing=4)
+        diff_bar = BoxLayout(size_hint_y=None, height=sp(28), spacing=4)
         for level in ("Easy", "Normal", "Hard", "Expert"):
             btn = Button(
                 text=level,
-                font_size=self._sp(11),
+                font_size=sp(12),
                 size_hint_x=0.25,
             )
             btn.bind(on_release=lambda *a, l=level.lower(): self.start_new_game(l))
             diff_bar.add_widget(btn)
         outer.add_widget(diff_bar)
 
-        # ── Board container (square, centered) ──
-        board_container = BoxLayout(size_hint=(None, None), size=(300, 300), pos_hint={"center_x": 0.5})
-        self._board_widget = SudokuBoard(pos=(0, 0), size=(300, 300))
-        board_container.add_widget(self._board_widget)
-        outer.add_widget(board_container)
+        # ── Board (square, responsive) ──
+        board_area = FloatLayout(size_hint=(1, 1))
+        self._board = SudokuBoard(size_hint=(None, None))
+        self._board.bind(selected=self._on_board_selected)
+        board_area.add_widget(self._board)
+        # Keep the board square and centered whenever the area resizes.
+        # (size_hint=(None, None) so the parent FloatLayout doesn't
+        #  overwrite the explicit square size on relayout.)
+        board_area.bind(size=self._fit_board, pos=self._fit_board)
+        outer.add_widget(board_area)
 
         # ── Number pad ──
-        num_pad = BoxLayout(size_hint_y=None, height=56, spacing=3)
+        num_pad = BoxLayout(size_hint_y=None, height=sp(52), spacing=3)
         for d in range(1, 10):
-            btn = Button(text=str(d), font_size=self._sp(16), size_hint_x=0.111)
+            btn = Button(text=str(d), font_size=sp(16), size_hint_x=0.10)
             btn.bind(on_release=lambda *a, dg=d: self._on_digit(str(dg)))
             num_pad.add_widget(btn)
-        erase_btn = Button(text="消去", font_size=self._sp(12), size_hint_x=0.10)
+        erase_btn = Button(text="消去", font_size=sp(12), size_hint_x=0.111)
         erase_btn.bind(on_release=lambda *a: self._on_erase())
         num_pad.add_widget(erase_btn)
-        undo_btn = Button(text="戻す", font_size=self._sp(12), size_hint_x=0.10)
+        undo_btn = Button(text="戻す", font_size=sp(12), size_hint_x=0.111)
         undo_btn.bind(on_release=lambda *a: self._on_undo())
         num_pad.add_widget(undo_btn)
-        new_btn = Button(text="新しい", font_size=self._sp(12), size_hint_x=0.10)
+        new_btn = Button(text="新しい", font_size=sp(12), size_hint_x=0.111)
         new_btn.bind(on_release=lambda *a: self._on_new_game())
         num_pad.add_widget(new_btn)
         outer.add_widget(num_pad)
 
-        # ── Status label ──
-        status_lbl = Label(
-            text="",
-            size_hint_y=None,
-            height=24,
-            halign="center",
-            font_size=self._sp(12),
+        # ── Status ──
+        self._status_label = Label(
+            text="", size_hint_y=None, height=sp(24),
+            halign="center", font_size=sp(13),
         )
-        outer.add_widget(status_lbl)
+        self.bind(
+            status=lambda i, v: setattr(self._status_label, "text", v),
+            status_color=lambda i, v: setattr(self._status_label, "color", v),
+        )
+        outer.add_widget(self._status_label)
 
         self.add_widget(outer)
 
-    def _sp(self, size):
-        """Scale points for screen width."""
-        from kivy.core.window import Window
-        return int(size * Window.width / 960.0)
+    # ------------------------------------------------------------------
+    # Board fit / selection mirror
+    # ------------------------------------------------------------------
+
+    def _fit_board(self, *args):
+        """Board stays square: fit to the smallest area dimension."""
+        area = self._board.parent
+        if area is None or area.width <= 0:
+            return
+        s = min(area.width, area.height) * 0.98
+        self._board.size = (s, s)
+        self._board.center = (area.center_x, area.center_y)
+
+    def _on_board_selected(self, instance, value):
+        self.selected = value
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -152,7 +169,7 @@ class GameScreen(Screen):
                     from core.game_state import GameState
                 self._game_state = GameState.from_dict(saved.to_dict())
                 self._sync_board()
-                self._set_status("前のゲームを復元しました", [0.3, 0.6, 0.3, 1.0])
+                self._set_status("前のゲームを復元しました", [0.45, 0.75, 0.45, 1.0])
                 Clock.schedule_once(lambda dt: self._clear_status(), 3.0)
 
     def on_pre_leave(self, *args):
@@ -184,10 +201,10 @@ class GameScreen(Screen):
 
     def _clear_status(self):
         self.status = ""
-        self.status_color = [0.0, 0.0, 0.0, 1.0]
+        self.status_color = [1.0, 1.0, 1.0, 1.0]
 
     # ------------------------------------------------------------------
-    # Board data sync (state → Kivy properties)
+    # Board data sync (GameState → screen props → board widget)
     # ------------------------------------------------------------------
 
     def _sync_board(self):
@@ -199,14 +216,23 @@ class GameScreen(Screen):
         self.solution = gs.solution_board
         self.pencil_marks = gs.pencil_marks
         self.conflicts = gs.conflicts
+
+        # Push the state into the board widget.  The game state mutates
+        # its lists/dicts in place (enter_digit, set_pencil, ...) and
+        # Kivy's ListProperty copies values on assignment, so the board
+        # takes fresh copies and re-renders explicitly — deterministic
+        # regardless of Kivy version (2.3.x local / 2023.7.x APK).
+        self._board.push(
+            gs.givens, gs.entries, gs.solution,
+            gs.pencil_marks, gs.conflicts,
+        )
+
         if gs.game_over:
-            self._set_status("恭喜！完成しました！", [0.2, 0.6, 0.2, 1.0])
+            self._set_status("おめでとう！完成しました！", [0.4, 0.75, 0.4, 1.0])
+        elif self.conflicts:
+            self._set_status(f"競合: {len(self.conflicts)} 箇所", [0.85, 0.3, 0.3, 1.0])
         else:
-            confs = gs.conflicts
-            if confs:
-                self._set_status(f"シバリ: {len(confs)} つの冲突", [0.8, 0.2, 0.2, 1.0])
-            else:
-                self._clear_status()
+            self._clear_status()
 
     # ------------------------------------------------------------------
     # Game management
@@ -226,7 +252,7 @@ class GameScreen(Screen):
         solution = self._compute_solution(puzzle)
         self._game_state = GameState(puzzle, solution, label)
         self._sync_board()
-        self._set_status(f"新しいゲーム: {label}")
+        self._set_status(f"新しいゲーム: {label.title()}")
 
     def _compute_solution(self, puzzle) -> list[list[int]]:
         try:
@@ -245,26 +271,28 @@ class GameScreen(Screen):
         self.pencil_marks = {}
         self.selected = None
         self.conflicts = []
+        self._board.push([], [], [], {}, [])
+        self._board.selected = None
         if self._game_state:
             self._game_state.clear_history()
         self._clear_status()
 
     # ------------------------------------------------------------------
-    # Interaction handlers (called from UI buttons)
+    # Interaction handlers (number pad etc.)
     # ------------------------------------------------------------------
 
     def _on_digit(self, digit_str: str):
         if not self._game_state or self.selected is None:
             return
-        digit = int(digit_str)
         row, col = self.selected
+        digit = int(digit_str)
         ok = self._game_state.enter_digit(row, col, digit)
         if ok:
             self._sync_board()
             if self._save_manager:
                 self._save_manager.save(self._game_state)
         else:
-            self._set_status("无效な手です", [0.8, 0.5, 0.1, 1.0])
+            self._set_status("無効な手です", [0.9, 0.6, 0.2, 1.0])
             Clock.schedule_once(lambda dt: self._clear_status(), 1.5)
 
     def _on_erase(self):
@@ -286,8 +314,5 @@ class GameScreen(Screen):
                 self._save_manager.save(self._game_state)
 
     def _on_new_game(self):
-        if self._game_state:
-            diff = self._game_state.difficulty
-        else:
-            diff = "normal"
+        diff = self._game_state.difficulty if self._game_state else "normal"
         self.start_new_game(diff)
