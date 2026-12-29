@@ -4,7 +4,9 @@ Rendering strategy (final, after the Mesa/Turnip white-screen saga):
 
   - 100% widget-based, **no Canvas at all**:
       * 81 :class:`Button` cells — solid ``background_color`` fills; the
-        grid lines appear as the gaps between rounded tiles.
+        grid lines are the *spacing* of nested layouts (black board
+        background shows through): thin between cells inside a 3×3 box,
+        thick at box boundaries and the outer frame.
       * :class:`Label` children for digits and pencil marks.
   - Why not Canvas: the local preview runs Kivy 2.3 on Mesa/zink, where
     the canvas ``Text`` instruction is broken and 1px ``Line`` primitives
@@ -26,18 +28,28 @@ from kivy.uix.label import Label
 
 
 # ---------------------------------------------------------------------------
-# Palette (dark theme, matches the Kivy default window background)
+# Palette (light board: white tiles, black grid lines)
+#
+# The grid lines are the gaps between tiles, so the board's background
+# (a full-bleed Button behind the grid) is black; high-contrast white
+# tiles make the 1-3px gaps clearly visible on the device.
 # ---------------------------------------------------------------------------
 
-_TILE_A = (0.13, 0.15, 0.18, 1.0)   # even 3×3 boxes
-_TILE_B = (0.10, 0.12, 0.15, 1.0)   # odd 3×3 boxes
-_TILE_SEL = (0.20, 0.36, 0.56, 1.0)  # selected cell
-_TILE_CONFLICT = (0.55, 0.13, 0.13, 1.0)
-_GIVEN_COLOR = (0.95, 0.95, 0.92, 1.0)
-_ENTRY_COLOR = (0.40, 0.78, 1.0, 1.0)
-_PENCIL_COLOR = (0.72, 0.76, 0.86, 0.85)
-_FONT_RG = "fonts/LINESeedJP_TTF_Rg.ttf"
-_FONT_TH = "fonts/LINESeedJP_TTF_Th.ttf"
+_LINE = (0.05, 0.05, 0.06, 1.0)         # board background = grid lines
+_TILE_A = (0.97, 0.97, 0.97, 1.0)       # even 3×3 boxes
+_TILE_B = (0.90, 0.91, 0.93, 1.0)       # odd 3×3 boxes
+_TILE_SEL = (0.70, 0.84, 1.00, 1.0)     # selected cell
+_TILE_CONFLICT = (1.00, 0.78, 0.78, 1.0)
+_GIVEN_COLOR = (0.10, 0.10, 0.12, 1.0)
+_ENTRY_COLOR = (0.08, 0.42, 0.85, 1.0)
+_PENCIL_COLOR = (0.45, 0.47, 0.55, 0.95)
+
+# Public font paths (shared with game_screen.py — Japanese text must always
+# use one of these; the Kivy default font has no CJK glyphs and renders
+# tofu □ on the device).
+FONT_RG = "fonts/LINESeedJP_TTF_Rg.ttf"
+FONT_BD = "fonts/LINESeedJP_TTF_Bd.ttf"
+FONT_TH = "fonts/LINESeedJP_TTF_Th.ttf"
 
 
 # ---------------------------------------------------------------------------
@@ -75,11 +87,32 @@ class SudokuBoard(FloatLayout):
             "pencil_marks": None,
         }
 
+        # Full-bleed background behind the grid: the black shows through
+        # the spacing gaps between white tiles as the grid lines.  (A
+        # Button is a plain widget that renders a solid background_color —
+        # no Canvas.)  background_normal="" is MANDATORY: with the default
+        # theme image set, background_color is ignored (kivy/uix/button.py)
+        # and the tile would render the grey button texture instead of the
+        # color.
+        self._bg = Button(background_normal="", background_color=_LINE, size_hint=(1, 1))
+        self.add_widget(self._bg)
+
+        # Grid lines via NESTED layouts (GridLayout does not honor
+        # per-child margins, so spacing is the only lever that works):
+        #   outer 3×3 of boxes (spacing = thick line)
+        #     └─ each box 3×3 of cells (spacing = thin line)
+        # plus the black background showing around the outer edge = the
+        # thick frame.  Spacing values are scaled in _on_geometry.
         self._grid = GridLayout(
-            cols=9, rows=9, spacing=2,
-            size_hint=(1, 1),
+            cols=3, rows=3, spacing=6,
+            size_hint=(None, None),
             pos_hint={"center_x": 0.5, "center_y": 0.5},
         )
+        self._boxes: list[GridLayout] = []
+        for _ in range(9):
+            box = GridLayout(cols=3, rows=3, spacing=2, size_hint=(1, 1))
+            self._boxes.append(box)
+            self._grid.add_widget(box)
 
         # 81 cell tiles (Buttons give us a background without any Canvas).
         # The digit/pencil Labels are children of their cell Button; a
@@ -88,22 +121,23 @@ class SudokuBoard(FloatLayout):
         self._cells: list[Button] = []
         self._digit_labels: list[Label] = []
         self._pencil_labels: list[Label] = []
-        for _ in range(81):
-            cell = Button(background_color=_TILE_A, size_hint=(1, 1))
+        for i in range(81):
+            r, c = divmod(i, 9)
+            cell = Button(background_normal="", background_color=_TILE_A, size_hint=(1, 1))
             pencil = Label(
                 text="", halign="center", valign="middle",
-                font_name=_FONT_TH, color=_PENCIL_COLOR,
+                font_name=FONT_TH, color=_PENCIL_COLOR,
             )
             digit = Label(
                 text="", halign="center", valign="middle",
-                font_name=_FONT_RG, color=_GIVEN_COLOR,
+                font_name=FONT_RG, color=_GIVEN_COLOR,
             )
             cell.add_widget(pencil)
             cell.add_widget(digit)
             self._cells.append(cell)
             self._digit_labels.append(digit)
             self._pencil_labels.append(pencil)
-            self._grid.add_widget(cell)
+            self._boxes[(r // 3) * 3 + c // 3].add_widget(cell)
 
             # A Button is not a layout: keep the labels glued to their
             # cell whenever the GridLayout moves/resizes it.
@@ -156,12 +190,17 @@ class SudokuBoard(FloatLayout):
     # ------------------------------------------------------------------
 
     def _on_geometry(self, *args):
-        """Scale the fonts to the current cell size.
+        """Scale fonts and grid-line widths to the current cell size.
 
         (Label positions are kept in sync by the per-cell bindings in
-        ``__init__`` — the board-level handler fires before the
-        GridLayout has re-laid-out the cells, so it must not set
-        positions itself.)
+        ``__init__`` — the board-level handler fires before the layouts
+        have re-laid-out the cells, so it must not set positions itself.)
+
+        Grid lines: the black board background shows through the
+        *spacing* of the nested layouts — thin between cells inside a
+        3×3 box, thick between boxes, thick around the outer frame
+        (classic sudoku emphasis).  GridLayout ignores per-child
+        margins, so spacing is the only lever that works.
         """
         cell = min(self.width, self.height) / 9.0
         digit_size = max(10, int(cell * 0.45))
@@ -170,6 +209,18 @@ class SudokuBoard(FloatLayout):
             lbl.font_size = digit_size
         for lbl in self._pencil_labels:
             lbl.font_size = pencil_size
+
+        thin = max(2.5, cell * 0.020)   # lines between cells inside a box
+        thick = max(6.0, cell * 0.055)  # lines between boxes / outer frame
+        for box in self._boxes:
+            box.spacing = thin
+        self._grid.spacing = thick
+
+        # Inset the grid so the black background forms the outer frame.
+        frame = thick
+        self._grid.size = (max(1, self.width - 2 * frame),
+                           max(1, self.height - 2 * frame))
+        self._grid.center = (self.center_x, self.center_y)
 
     # ------------------------------------------------------------------
     # Redraw (widgets only)

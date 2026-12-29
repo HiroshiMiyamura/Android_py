@@ -54,7 +54,6 @@ class GameState:
         """Check if cell (row, col) is a given (clue)."""
         return self.givens[row][col] != 0
 
-    @property
     def current(self, row: int, col: int) -> int:
         return self.entries[row][col]
 

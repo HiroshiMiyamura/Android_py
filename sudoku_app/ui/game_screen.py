@@ -25,9 +25,9 @@ from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
 
 try:
-    from .widgets import SudokuBoard, sp
+    from .widgets import FONT_BD, FONT_RG, SudokuBoard, sp
 except ImportError:
-    from widgets import SudokuBoard, sp
+    from widgets import FONT_BD, FONT_RG, SudokuBoard, sp
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +69,7 @@ class GameScreen(Screen):
         top = BoxLayout(size_hint_y=None, height=sp(36), spacing=8)
         top.add_widget(Label(
             text="ナンプレ",
-            font_name="fonts/LINESeedJP_TTF_Bd.ttf",
+            font_name=FONT_BD,
             font_size=sp(20),
         ))
         self._timer_label = Label(
@@ -110,13 +110,16 @@ class GameScreen(Screen):
             btn = Button(text=str(d), font_size=sp(16), size_hint_x=0.10)
             btn.bind(on_release=lambda *a, dg=d: self._on_digit(str(dg)))
             num_pad.add_widget(btn)
-        erase_btn = Button(text="消去", font_size=sp(12), size_hint_x=0.111)
+        # font_name is mandatory on Japanese text: the Kivy default font
+        # has no CJK glyphs and these three buttons used to render as tofu
+        # (□□) on the device.
+        erase_btn = Button(text="消去", font_name=FONT_RG, font_size=sp(12), size_hint_x=0.111)
         erase_btn.bind(on_release=lambda *a: self._on_erase())
         num_pad.add_widget(erase_btn)
-        undo_btn = Button(text="戻す", font_size=sp(12), size_hint_x=0.111)
+        undo_btn = Button(text="戻す", font_name=FONT_RG, font_size=sp(12), size_hint_x=0.111)
         undo_btn.bind(on_release=lambda *a: self._on_undo())
         num_pad.add_widget(undo_btn)
-        new_btn = Button(text="新しい", font_size=sp(12), size_hint_x=0.111)
+        new_btn = Button(text="新しい", font_name=FONT_RG, font_size=sp(12), size_hint_x=0.111)
         new_btn.bind(on_release=lambda *a: self._on_new_game())
         num_pad.add_widget(new_btn)
         outer.add_widget(num_pad)
@@ -124,7 +127,7 @@ class GameScreen(Screen):
         # ── Status ──
         self._status_label = Label(
             text="", size_hint_y=None, height=sp(24),
-            halign="center", font_size=sp(13),
+            halign="center", font_size=sp(13), font_name=FONT_RG,
         )
         self.bind(
             status=lambda i, v: setattr(self._status_label, "text", v),

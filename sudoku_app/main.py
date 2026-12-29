@@ -49,19 +49,20 @@ class DifficultyScreen(Screen):
         self._build_ui()
 
     def _build_ui(self):
-        outer = BoxLayout(orientation="vertical", padding=20, spacing=20)
-        outer.pos_hint = {"center_x": 0.5, "center_y": 0.5}
+        outer = BoxLayout(orientation="vertical", padding=24, spacing=12)
 
+        # The title and the button stack stretch to fill the whole screen
+        # (title ≈ 1/3 on top, buttons ≈ 2/3 below) — no more row of
+        # tiny 44px buttons stranded at the bottom edge.
         title = Label(
             text="難易度を選択",
             font_name="fonts/LINESeedJP_TTF_Bd.ttf",
-            font_size=sp(26),
+            font_size=sp(30),
+            size_hint_y=1,
         )
         outer.add_widget(title)
 
-        button_layout = BoxLayout(orientation="vertical", spacing=10)
-        button_layout.size_hint_y = None
-        button_layout.height = button_layout.minimum_height
+        button_layout = BoxLayout(orientation="vertical", size_hint_y=1.5, spacing=14)
 
         for level, (jp, font) in [
             ("easy", ("かんたん", "LINESeedJP_TTF_Rg")),
@@ -72,9 +73,10 @@ class DifficultyScreen(Screen):
             btn = Button(
                 text=f"{level.title()} — {jp}",
                 font_name=f"fonts/{font}.ttf",
-                font_size=sp(18),
-                height=44,
-                size_hint_y=None,
+                font_size=sp(22),
+                size_hint_y=1,
+                background_normal="",  # mandatory for background_color to apply
+                background_color=(0.15, 0.16, 0.19, 1.0),
             )
             btn.bind(on_release=lambda *a, l=level: self._on_select(l))
             button_layout.add_widget(btn)
