@@ -1,6 +1,12 @@
 """Sudoku (ナンプレ) — Kivy Android App entry point.
 
-Reuses the existing APP_WINDOW_SIZE hook for local preview.
+Layout notes (important for the APK):
+  - Buildozer copies the *contents* of ``source.dir`` (sudoku_app/) to the
+    package root, so ``main.py`` and ``ui/`` end up as siblings inside the
+    APK.  All relative paths must therefore be resolved against ``__file__``,
+    never against the CWD (the CWD is not the package root on Android).
+  - Fonts live in ``sudoku_app/fonts/`` so they are inside ``source.dir``
+    and actually get packaged (a repo-root ``fonts/`` would be excluded).
 """
 
 import os
@@ -14,14 +20,15 @@ from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen, ScreenManager, SwapTransition
 
-# ── ローカル開発環境向けフォントパス追加 ──
-# Android (APK) では fonts/ は package 内に含まれるので不要。
-# ローカル起動時は repo ルートの fonts/ へ追加。
-_RESOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
-_REPO_DIR = os.path.dirname(_RESOURCE_DIR)
-_FONTS_DIR = os.path.join(_REPO_DIR, "fonts")
-if os.path.isdir(_FONTS_DIR):
-    resource_add_path(_FONTS_DIR)
+# ── フォント resource path ──
+# ローカル: <repo>/sudoku_app/fonts/
+# APK:    <package_root>/fonts/  (source.dir の中身が package ルートにコピーされる)
+# 両候補（スクリプト自身・その親）を試し、実際に fonts/ を含む方を resource に追加する。
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_RESOURCE_CANDIDATES = (_HERE, os.path.dirname(_HERE))
+for _d in _RESOURCE_CANDIDATES:
+    if os.path.isdir(os.path.join(_d, "fonts")):
+        resource_add_path(_d)
 
 from ui import GameScreen
 from ui.widgets import SudokuBoard

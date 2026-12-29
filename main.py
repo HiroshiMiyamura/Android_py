@@ -12,7 +12,7 @@ class TestApp(App):
     def build(self):
         return Label(
             text="こんにちは Android！",
-            font_name="fonts/LINESeedJP_TTF_Rg.ttf",
+            font_name="sudoku_app/fonts/LINESeedJP_TTF_Rg.ttf",
             font_size=40,
         )
 

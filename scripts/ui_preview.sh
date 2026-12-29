@@ -129,7 +129,7 @@ unset KIVY_DPI
 unset KIVY_METRICS_DENSITY
 
 # ── 仮想環境の有効化と実行 ──
-# sudoku モードは repo ルートから起動 (fonts/ と sudoku_app/ が両方見える)
+# sudoku モードは repo ルートから起動 (フォントは sudoku_app/fonts/ に移動済み)
 if [ "$APP_MODE" = "sudoku" ]; then
   cd "$REPO_DIR"
   export PYTHONPATH="${REPO_DIR}/sudoku_app:${PYTHONPATH}"
