@@ -8,10 +8,18 @@ Rendering strategy (final, after the Mesa/Turnip white-screen saga):
         background shows through): thin between cells inside a 3×3 box,
         thick at box boundaries and the outer frame.
       * :class:`Label` children for digits and pencil marks.
-  - Why not Canvas: the local preview runs Kivy 2.3 on Mesa/zink, where
-    the canvas ``Text`` instruction is broken and 1px ``Line`` primitives
-    are unreliable.  Button tiles + Labels are ordinary Kivy primitives
-    that render identically in the venv and in the APK (Kivy 2023.7.x).
+  - Why widget-only — NOT because Canvas is broken (it isn't).  Measured
+    offscreen (``glReadPixels``) on the real preview stack (zink/Turnip on
+    Adreno 830): Canvas ``Rectangle`` renders perfectly and ``Line`` renders
+    too (``width=1`` is faint/anti-aliased at ~50% intensity; ``width>=2`` is
+    crisp).  The original blank-board bug was Canvas coords drawn off-screen
+    plus a data-flow bug (state mutated in place, never pushed to the board),
+    not a Canvas failure.  (Kivy has no canvas ``Text`` instruction at all, so
+    digits are ``Label``-based regardless.)  We keep widget-only because
+    declarative nested-GridLayout spacing + auto-resizing Buttons are *more*
+    maintainable than Canvas: canvas instructions use absolute window coords
+    and do NOT auto-follow a widget's pos/size, so every shape must be
+    re-placed on resize.  See CLAUDE.md "Known Mistakes" #9.
 
 The board is a :class:`FloatLayout` so the 9×9 :class:`GridLayout`
 child can be sized with ``size_hint`` — a bare ``Widget`` does not size

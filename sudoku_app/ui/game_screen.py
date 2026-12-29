@@ -112,11 +112,13 @@ class GameScreen(Screen):
 
         # ── Tentative toolbar (仮決め / 一括確定 / 一括削除) ──
         # Framed in a bordered panel so it is obvious these three buttons are
-        # the 仮決め-mode controls.  Widget-only border (NO Canvas — the local
-        # Mesa/zink preview breaks canvas primitives, see widgets.py): a back
-        # Button fills the panel with the border colour, an inset Button fills
-        # the dark panel, and the button row sits on top.  Layers paint back to
-        # front in add order (Kivy draws index 0 on top, so first-added = back).
+        # the 仮決め-mode controls.  Widget-only border: a back Button fills the
+        # panel with the border colour, an inset Button fills the dark panel,
+        # and the button row sits on top.  (Canvas would also work here — it
+        # renders fine on the real stack, see widgets.py / CLAUDE.md #9 — but
+        # canvas coords are absolute and don't auto-follow the widget, whereas
+        # a Button draws its own background automatically.  Layers paint back
+        # to front in add order: Kivy draws index 0 on top, so first-added = back.)
         # The inset geometry is computed in _layout_tent_panel (bound to the
         # panel's pos/size) because FloatLayout leaves size_hint=(None, None)
         # children untouched.  background_normal="" is mandatory for

@@ -145,6 +145,16 @@ These mistakes were made during optimization attempts and were reverted. Documen
 - **Fix**: `git checkout 0df2bb3 -- <specific-files>` or restore specific files
 - **Lesson**: Never checkout a single commit to restore the entire working tree. Always use file-specific paths.
 
+### 9. "Canvas is banned" was a misdiagnosis (verified 2026-12-30)
+- **Mistake**: Blank/white board was attributed to "Canvas (Line/Rectangle) does not render on Mesa/Turnip", leading to a blanket widget-only rendering rule.
+- **Reality (measured offscreen via `glReadPixels` on the real Fold 7 stack — `zink Vulkan 1.4 / Adreno 830 / MESA_TURNIP`)**:
+  - Canvas **Rectangle** renders perfectly (pure color).
+  - Canvas **Line** renders; `width=1` is anti-aliased across 2 rows at ~50% intensity (peak 128, looks faint), `width>=2` is crisp (255).
+  - There is **no canvas `Text` instruction in Kivy at all** — digits/marks must use `Label` (texture-based). This is an API fact, not a platform bug.
+  - The real causes of the blank board were: Canvas coords not widget-relative (drew off-screen), and a **data-flow bug** (screen updated its own props but never pushed fresh state to the board; in-place mutation + same-object re-assign does NOT dispatch a Kivy `ListProperty`).
+- **Key gotcha**: Kivy canvas instructions use **absolute window coordinates** and do **NOT** auto-follow the widget's `pos`/`size`. Any Canvas drawing must recompute its geometry on every resize (a `Button`, by contrast, draws its own background automatically).
+- **Decision**: Keep the current widget-only board/panel (declarative nested-GridLayout spacing + auto-resizing Buttons is *more* maintainable than manual absolute-coordinate Canvas geometry). Canvas remains *available* for shapes widgets can't express — but do not cite "Canvas doesn't render" as a reason; it does.
+
 ## Requirements (buildozer.spec)
 
 ```
