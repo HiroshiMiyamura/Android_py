@@ -8,10 +8,20 @@ import os
 from kivy.app import App
 from kivy.core.window import Window
 from kivy.lang import Builder
+from kivy.resources import resource_add_path
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen, ScreenManager, SwapTransition
+
+# ── ローカル開発環境向けフォントパス追加 ──
+# Android (APK) では fonts/ は package 内に含まれるので不要。
+# ローカル起動時は repo ルートの fonts/ へ追加。
+_RESOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
+_REPO_DIR = os.path.dirname(_RESOURCE_DIR)
+_FONTS_DIR = os.path.join(_REPO_DIR, "fonts")
+if os.path.isdir(_FONTS_DIR):
+    resource_add_path(_FONTS_DIR)
 
 from ui import GameScreen
 from ui.widgets import SudokuBoard
