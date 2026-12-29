@@ -75,15 +75,15 @@ class DifficultyScreen(Screen):
                 height=44,
                 size_hint_y=None,
             )
-            btn.bind(on_release=lambda *a, l=level: self._on_select(sm, l))
+            btn.bind(on_release=lambda *a, l=level: self._on_select(l))
             button_layout.add_widget(btn)
 
         outer.add_widget(button_layout)
         self.add_widget(outer)
 
-    def _on_select(self, sm: ScreenManager, level: str):
-        sm.current = "game"
-        sm.get_screen("game").start_new_game(level)
+    def _on_select(self, level: str):
+        self.manager.current = "game"
+        self.manager.get_screen("game").start_new_game(level)
 
 
 # ── Main App ──
