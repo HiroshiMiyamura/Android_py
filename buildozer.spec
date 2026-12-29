@@ -6,19 +6,19 @@
 [app]
 
 # (str) Title of your application
-title = My Application
+title = Nanpre
 
 # (str) Package name
-package.name = myapp
+package.name = nanpre
 
 # (str) Package domain (needed for android/ios packaging)
 package.domain = org.test
 
 # (str) Source code where the main.py live
-source.dir = .
+source.dir = sudoku_app
 
 # (list) Source files to include (leave empty to include all the files)
-source.include_exts = py,png,jpg,kv,atlas,ttf
+source.include_exts = py,png,jpg,kv,atlas,ttf,json
 
 # (list) List of inclusions using pattern matching
 #source.include_patterns = assets/*,images/*.png
@@ -32,6 +32,9 @@ source.include_exts = py,png,jpg,kv,atlas,ttf
 # (list) List of exclusions using pattern matching
 # Do not prefix with './'
 #source.exclude_patterns = license,images/*/*.jpg
+
+# Include Sudoku app files + fonts from repo root.
+source.include_patterns = sudoku_app/**,fonts/*
 
 # (str) Application versioning (method 1)
 version = 0.1
