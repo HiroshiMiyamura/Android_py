@@ -1,12 +1,12 @@
 """Custom Kivy widgets for the Sudoku board and UI controls.
 
-SudokuBoard draws background + grid in Canvas, and uses Label children
-for digits and pencil marks.  This approach works reliably on Kivy 2.3.
+This environment (Mesa/Turnip) does not render Canvas Line well.
+Use ONLY Rectangles for the grid + Label children for text.
 """
 
 from __future__ import annotations
 
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, Rectangle
 from kivy.properties import ListProperty, ObjectProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -15,14 +15,13 @@ from kivy.uix.widget import Widget
 
 
 # ---------------------------------------------------------------------------
-# SudokuBoard — the 9×9 grid renderer
+# SudokuBoard — the 9×9 grid renderer (Rectangles + Labels)
 # ---------------------------------------------------------------------------
 
 class SudokuBoard(Widget):
-    """A responsive square 9×9 grid.
+    """9×9 grid using Rectangles (fills + borders) + Label children (text).
 
-    Canvas: background, grid lines.
-    Label children: digits, pencil marks (updated on data change).
+    Works on Mesa/Turnip where Canvas Line is unreliable.
     """
 
     # ── Data ──
@@ -35,25 +34,24 @@ class SudokuBoard(Widget):
 
     # ── Colors ──
     BG_COLOR = ListProperty([0.95, 0.95, 0.93, 1.0])
-    GRID_COLOR = ListProperty([0.35, 0.35, 0.35, 1.0])
-    THICK_COLOR = ListProperty([0.2, 0.2, 0.2, 1.0])
+    BORDER_COLOR = ListProperty([0.35, 0.35, 0.35, 1.0])
+    THICK_BORDER_COLOR = ListProperty([0.15, 0.15, 0.15, 1.0])
+    # Border thickness (points) — thick enough for Mesa/Turnip Canvas
+    _THIN_W = 1.0
+    _THICK_W = 3.0
     GIVEN_COLOR = ListProperty([0.12, 0.12, 0.12, 1.0])
     ENTRY_COLOR = ListProperty([0.15, 0.45, 0.85, 1.0])
     CONFLICT_COLOR = ListProperty([0.90, 0.25, 0.25, 1.0])
     PENCIL_COLOR = ListProperty([0.3, 0.3, 0.6, 1.0])
 
-    # ── Fonts (resolved at startup) ──
-    _font_rg = "fonts/LINESeedJP_TTF_Rg.ttf"
-    _font_th = "fonts/LINESeedJP_TTF_Th.ttf"
-
-    # Internal caches
+    # Internal
     _cell_size = 0.0
-    _digit_labels: list[Label] = []
+    _cell_labels: list[Label] = []
     _pencil_labels: list[Label] = []
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self._dirty = True  # force first draw
+        self._dirty = True
 
         self.bind(
             pos=self._schedule_redraw,
@@ -64,13 +62,6 @@ class SudokuBoard(Widget):
             selected=self._schedule_redraw,
             conflicts=self._schedule_redraw,
             pencil_marks=self._schedule_redraw,
-            BG_COLOR=self._schedule_redraw,
-            GRID_COLOR=self._schedule_redraw,
-            THICK_COLOR=self._schedule_redraw,
-            GIVEN_COLOR=self._schedule_redraw,
-            ENTRY_COLOR=self._schedule_redraw,
-            CONFLICT_COLOR=self._schedule_redraw,
-            PENCIL_COLOR=self._schedule_redraw,
         )
 
     # ------------------------------------------------------------------
@@ -78,11 +69,10 @@ class SudokuBoard(Widget):
     # ------------------------------------------------------------------
 
     def hit_test(self, x: float, y: float) -> tuple[int, int] | None:
-        """Convert absolute coords → (row, col), or None."""
         if self._cell_size <= 0:
             return None
         rel_x = x - self.pos[0]
-        rel_y = self.pos[1] + self.size[1] - y  # flip: 0 at top
+        rel_y = self.pos[1] + self.size[1] - y
         col = int(rel_x / self._cell_size)
         row = int(rel_y / self._cell_size)
         if 0 <= row < 9 and 0 <= col < 9:
@@ -93,7 +83,6 @@ class SudokuBoard(Widget):
         if self.collide_point(*touch.pos):
             cell = self.hit_test(touch.x, touch.y)
             if cell:
-                # Find GameScreen via parent chain and set selected.
                 parent = self.parent
                 while parent:
                     if hasattr(parent, "start_new_game"):
@@ -103,7 +92,7 @@ class SudokuBoard(Widget):
         return super().on_touch_down(touch)
 
     # ------------------------------------------------------------------
-    # Redraw (Canvas + persistent Labels)
+    # Redraw (Rectangles + Labels)
     # ------------------------------------------------------------------
 
     def _schedule_redraw(self, *args):
@@ -112,60 +101,64 @@ class SudokuBoard(Widget):
             self._dirty = False
 
     def _do_redraw(self):
-        """Update Canvas (background + grid) and Label children (digits)."""
         self.canvas.clear()
 
+        # Board background
         with self.canvas:
             Color(*self.BG_COLOR)
             Rectangle(pos=(0, 0), size=self.size)
 
-            if self.givens and self.entries:
-                self._cell_size = min(self.width, self.size[1]) / 9.0
-                self._draw_grid()
+        # Draw grid cells (fills + borders) + update Labels.
+        if self.givens and self.entries:
+            self._cell_size = min(self.width, self.size[1]) / 9.0
+            self._draw_cell_rectangles()
+            self._update_labels()
 
-        # Update Label children (digits, pencil marks).
-        self._update_labels()
-
-    # ------------------------------------------------------------------
-    # Canvas helpers (widget-local coords: 0,0 = bottom-left)
-    # ------------------------------------------------------------------
-
-    def _cell_rect(self, row: int, col: int):
-        """Cell rect in canvas coords (0,0 = bottom-left)."""
+    def _draw_cell_rectangles(self):
+        """Draw 9×9 cells as Rectangles with borders (all in Canvas)."""
         cs = self._cell_size
-        x = col * cs
-        y = (9 - row - 1) * cs
-        return (x, y, cs, cs)
+        board = 9 * cs
+        thin = self._THIN_W  # thin border thickness
+        thick = self._THICK_W  # thick border thickness
 
-    def _draw_grid(self):
-        cs = self._cell_size
         with self.canvas:
-            Color(*self.GRID_COLOR)
-            for i in range(1, 9):
-                x = i * cs
-                Line(points=[x, 0, x, 9 * cs], width=0.5)
-                y = i * cs
-                Line(points=[0, y, 9 * cs, y], width=0.5)
-            Color(*self.THICK_COLOR)
+            # ── Thin borders (gray) ──
+            Color(*self.BORDER_COLOR)
+
+            # Vertical thin lines (9 internal boundaries)
+            for c in range(1, 9):
+                x = c * cs
+                Rectangle(pos=(x - thin / 2, 0), size=(thin, board))
+            # Horizontal thin lines (9 internal boundaries)
+            for r in range(1, 9):
+                y = r * cs
+                Rectangle(pos=(0, y - thin / 2), size=(board, thin))
+
+            # ── Thick borders (dark) at 3-cell boundaries ──
+            Color(*self.THICK_BORDER_COLOR)
             for i in (0, 3, 6):
                 x = i * cs
-                Line(points=[x, 0, x, 9 * cs], width=1.5)
+                Rectangle(pos=(x - thick / 2, 0), size=(thick, board))
                 y = i * cs
-                Line(points=[0, y, 9 * cs, y], width=1.5)
+                Rectangle(pos=(0, y - thick / 2), size=(board, thick))
 
-    def _draw_highlights(self):
-        """Cell background fills (Canvas) — optional overlay."""
-        cs = self._cell_size
-        with self.canvas:
+            # ── Cell fills (colored rectangles, on top of borders) ──
             for r in range(9):
                 for c in range(9):
                     fill = self._cell_fill(r, c)
-                    x, y, w, h = self._cell_rect(r, c)
-                    Color(fill[0], fill[1], fill[2], 0.3)  # semi-transparent
-                    Rectangle(pos=(x, y), size=(w, h))
+                    if fill == (0, 0, 0):
+                        continue
+                    # inset by half thick border so fills stay inside borders
+                    inset = thick / 2
+                    x = c * cs + inset
+                    y = (9 - r - 1) * cs + inset
+                    Color(*fill)
+                    Rectangle(
+                        pos=(x, y),
+                        size=(cs - thick, cs - thick),
+                    )
 
     def _cell_fill(self, row: int, col: int) -> tuple[float, float, float]:
-        """Background fill color (rgba) for a cell."""
         box_r, box_c = row // 3, col // 3
         color = (0.04, 0.04, 0.04) if (box_r + box_c) % 2 == 0 else (0, 0, 0)
 
@@ -178,7 +171,6 @@ class SudokuBoard(Widget):
         return color
 
     def _get_display_digit(self, row: int, col: int) -> int:
-        """Digit to display in a cell."""
         if len(self.entries) > row and len(self.entries[0]) > col:
             val = self.entries[row][col]
             if val != 0:
@@ -192,30 +184,30 @@ class SudokuBoard(Widget):
     # ------------------------------------------------------------------
 
     def _update_labels(self):
-        """Create or update Label children for digits and pencil marks."""
         cs = self._cell_size
-        font_size = max(14, int(cs * 0.55))
-        font_name = self._font_rg
+        if cs <= 0:
+            return
+
         margin_x = cs * 0.15
         margin_y = cs * 0.1
+        font_size = max(14, int(cs * 0.55))
 
-        # Remove old digit labels
-        for lbl in self._digit_labels:
+        # Remove old labels
+        for lbl in self._cell_labels + self._pencil_labels:
             if lbl.parent:
                 lbl.parent.remove_widget(lbl)
-        self._digit_labels.clear()
+        self._cell_labels.clear()
+        self._pencil_labels.clear()
 
-        # Create/update digit labels
+        # Digit labels
         for r in range(9):
             for c in range(9):
                 digit = self._get_display_digit(r, c)
                 if digit == 0:
                     continue
 
-                x, y, w, h = self._cell_rect(r, c)
-                # Position: center of cell, Kivy canvas (0,0 = bottom-left)
-                cx = x + w / 2
-                cy = y + h / 2
+                x = c * cs + margin_x
+                y = (9 - r - 1) * cs + cs - margin_y
 
                 if len(self.givens) > r and len(self.givens[0]) > c:
                     if self.givens[r][c] != 0:
@@ -230,22 +222,17 @@ class SudokuBoard(Widget):
 
                 lbl = Label(
                     text=str(digit),
-                    font_name=font_name,
+                    font_name=self._font_rg,
                     font_size=font_size,
                     color=color,
-                    pos=(cx - w / 2 + margin_x, cy - h / 2 + margin_y),
+                    pos=(x, y),
                 )
                 self.add_widget(lbl)
-                self._digit_labels.append(lbl)
+                self._cell_labels.append(lbl)
 
         # Pencil mark labels
-        for lbl in self._pencil_labels:
-            if lbl.parent:
-                lbl.parent.remove_widget(lbl)
-        self._pencil_labels.clear()
-
         if not self.pencil_marks:
-            return  # no pencil marks
+            return
 
         font_th = self._font_th
         font_size_th = max(8, int(cs * 0.2))
@@ -253,43 +240,24 @@ class SudokuBoard(Widget):
         for (r, c), marks in self.pencil_marks.items():
             if not marks:
                 continue
-            x, y, w, h = self._cell_rect(r, c)
-            sub_w = (w - 2 * margin_x) / 3
-            sub_h = (h - 2 * margin_y) / 3
+            sub_w = (cs - 2 * margin_x) / 3
+            sub_h = (cs - 2 * margin_y) / 3
 
             for idx, d in enumerate(sorted(marks)):
                 sub_r = idx // 3
                 sub_c = idx % 3
-                cx = x + margin_x + sub_c * sub_w
-                cy = y + h - margin_y - (sub_r + 1) * sub_h
+                x = c * cs + margin_x + sub_c * sub_w
+                y = (9 - r - 1) * cs + cs - margin_y - (sub_r + 1) * sub_h
 
                 lbl = Label(
                     text=str(d),
                     font_name=font_th,
                     font_size=font_size_th,
                     color=self.PENCIL_COLOR,
-                    pos=(cx, cy),
+                    pos=(x, y),
                 )
                 self.add_widget(lbl)
                 self._pencil_labels.append(lbl)
-
-        # Conflicts — draw as Canvas underline (simple line).
-        self._draw_conflicts_canvas()
-
-    def _draw_conflicts_canvas(self):
-        """Draw conflict underlines (thin Canvas lines)."""
-        cs = self._cell_size
-        if not self.conflicts:
-            return
-        with self.canvas:
-            Color(*self.CONFLICT_COLOR)
-            for r, c in self.conflicts:
-                x, y, w, h = self._cell_rect(r, c)
-                Line(
-                    points=[x + w * 0.15, y + h * 0.85,
-                            x + w * 0.85, y + h * 0.85],
-                    width=2,
-                )
 
 
 # ---------------------------------------------------------------------------
