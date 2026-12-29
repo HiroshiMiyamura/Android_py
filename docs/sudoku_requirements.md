@@ -87,13 +87,26 @@ Note: the current repo root has a placeholder `main.py` (a "こんにちは Andr
 5. Game timer.
 6. Auto-save/restore of the in-progress game (JSON, local).
 7. No network calls anywhere (offline-only).
+8. **Tentative digits (数値仮決め):** a toggle mode in which entered digits are
+   stored on a separate "tentative" layer and rendered **light grey**. They do
+   not participate in conflict detection or the win check. A **一括確定** button
+   promotes every tentative digit to a confirmed (blue) entry in one action
+   (each promotion is undoable); a **一括削除** button removes every tentative
+   digit in one action. Tentative digits are persisted in the auto-save.
 
 ## 6. UI/UX Requirements
 
 - Portrait only (`orientation = portrait` already in spec).
 - Board stays square and responsive across screen sizes (cover / fold / tablet ratios); use Kivy sizing relative to the root, not fixed pixels.
 - Japanese UI text rendered with bundled LINE Seed JP fonts.
-- Clear visual distinction between givens, user entries, pencil marks, and conflicts.
+- Clear visual distinction between givens (black), confirmed user entries
+  (blue), tentative 仮決め digits (light grey), pencil marks, and conflicts.
+- The 仮決め toolbar (仮決め toggle / 一括確定 / 一括削除) sits between the board
+  and the number pad, **enclosed in an amber-bordered panel** so it reads as a
+  distinct group. The toolbar is widget-only (border = a back Button + an inset
+  dark fill Button + the button row, geometry set by `_layout_tent_panel`) — no
+  Canvas, per the rendering rules. The 仮決め toggle turns amber while
+  仮決めモード is active.
 
 ## 7. Build & CI Notes (lessons already learned)
 

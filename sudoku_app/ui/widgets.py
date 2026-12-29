@@ -43,6 +43,7 @@ _TILE_CONFLICT = (1.00, 0.78, 0.78, 1.0)
 _GIVEN_COLOR = (0.10, 0.10, 0.12, 1.0)
 _ENTRY_COLOR = (0.08, 0.42, 0.85, 1.0)
 _PENCIL_COLOR = (0.45, 0.47, 0.55, 0.95)
+_TENTATIVE_COLOR = (0.62, 0.64, 0.68, 1.0)   # 仮決め = light grey
 
 # Public font paths (shared with game_screen.py — Japanese text must always
 # use one of these; the Kivy default font has no CJK glyphs and renders
@@ -73,6 +74,7 @@ class SudokuBoard(FloatLayout):
     selected = ObjectProperty(None, allownone=True)
     conflicts = ListProperty([])
     pencil_marks = ObjectProperty(None, allownone=True)
+    tentative = ListProperty([])
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -85,6 +87,7 @@ class SudokuBoard(FloatLayout):
             "solution": [],
             "conflicts": [],
             "pencil_marks": None,
+            "tentative": [],
         }
 
         # Full-bleed background behind the grid: the black shows through
@@ -226,7 +229,7 @@ class SudokuBoard(FloatLayout):
     # Redraw (widgets only)
     # ------------------------------------------------------------------
 
-    def push(self, givens, entries, solution, pencil_marks, conflicts):
+    def push(self, givens, entries, solution, pencil_marks, conflicts, tentative=None):
         """Push game data into the board and re-render.
 
         The game state mutates its lists/dicts in place (``enter_digit``,
@@ -234,6 +237,9 @@ class SudokuBoard(FloatLayout):
         assignment — so the data is copied into plain attributes and the
         redraw is triggered explicitly.  This is deterministic regardless
         of Kivy version (2.3.x local / 2023.7.x APK).
+
+        *tentative* is the 9×9 board of 仮決め digits (0 = none), rendered
+        in light grey.  It defaults to None so older callers keep working.
         """
         self._data = {
             "givens": [row[:] for row in givens] if givens else [],
@@ -241,6 +247,7 @@ class SudokuBoard(FloatLayout):
             "solution": [row[:] for row in solution] if solution else [],
             "conflicts": list(conflicts) if conflicts else [],
             "pencil_marks": {k: set(v) for k, v in (pencil_marks or {}).items()},
+            "tentative": [row[:] for row in tentative] if tentative else [],
         }
         # Mirror to the public properties (external inspection only).
         self.givens = self._data["givens"]
@@ -248,6 +255,7 @@ class SudokuBoard(FloatLayout):
         self.solution = self._data["solution"]
         self.conflicts = self._data["conflicts"]
         self.pencil_marks = self._data["pencil_marks"]
+        self.tentative = self._data["tentative"]
         self._redraw()
 
     def refresh(self):
@@ -259,6 +267,7 @@ class SudokuBoard(FloatLayout):
         givens, entries = data["givens"], data["entries"]
         conflicts = data["conflicts"]
         marks = data["pencil_marks"] or {}
+        tentative = data["tentative"]
         selected = self.selected
 
         for i in range(81):
@@ -275,6 +284,7 @@ class SudokuBoard(FloatLayout):
                 cell.background_color = _TILE_A if box == 0 else _TILE_B
 
             # ── digit ──
+            # Priority: confirmed entry > given > tentative (grey).
             digit = 0
             if entries and len(entries) > r and len(entries[0]) > c:
                 digit = entries[r][c]
@@ -282,11 +292,20 @@ class SudokuBoard(FloatLayout):
             if digit == 0 and givens and len(givens) > r and len(givens[0]) > c:
                 digit = givens[r][c]
                 is_given = digit != 0
+            is_tentative = False
+            if digit == 0 and tentative and len(tentative) > r and len(tentative[0]) > c:
+                digit = tentative[r][c]
+                is_tentative = digit != 0
 
             dlabel = self._digit_labels[i]
             if digit:
                 dlabel.text = str(digit)
-                dlabel.color = _GIVEN_COLOR if is_given else _ENTRY_COLOR
+                if is_given:
+                    dlabel.color = _GIVEN_COLOR
+                elif is_tentative:
+                    dlabel.color = _TENTATIVE_COLOR
+                else:
+                    dlabel.color = _ENTRY_COLOR
             else:
                 dlabel.text = ""
 
